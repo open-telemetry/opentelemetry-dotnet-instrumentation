@@ -74,6 +74,8 @@
              Link="Configurations\ConfigurationKeys.RedirectEnabled.cs"/>
     <Compile Include="..\OpenTelemetry.AutoInstrumentation\Constants.cs"
              Link="Constants.cs" />
+    <Compile Include="..\OpenTelemetry.AutoInstrumentation\Util\NativeProfilerHelper.cs"
+             Link="Util\NativeProfilerHelper.cs" />
     <Compile Include="..\OpenTelemetry.AutoInstrumentation\Util\TrustedPlatformAssembliesHelper.Net.cs"
              Link="Util\TrustedPlatformAssembliesHelper.Net.cs" />
     <Compile Include="..\OpenTelemetry.AutoInstrumentation\Util\ManagedProfilerLocationHelper.cs"
@@ -85,8 +87,6 @@
              Link="Util\DeploymentDetector.Net.cs" />
     <Compile Include="..\OpenTelemetry.AutoInstrumentation\Util\AssemblyUtils.Net.cs"
              Link="Util\AssemblyUtils.Net.cs" />
-    <Compile Include="..\OpenTelemetry.AutoInstrumentation\Util\NativeProfilerHelper.Net.cs"
-             Link="Util\NativeProfilerHelper.Net.cs" />
   </ItemGroup>
 
 </Project>

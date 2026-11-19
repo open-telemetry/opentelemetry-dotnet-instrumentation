@@ -94,7 +94,7 @@ internal class StartupHook
     private static bool IsStartupHookOnlyMode()
     {
         // A proxy can attach OTel while exposing its own CLSID to the CLR.
-        return !NativeProfilerHelper.IsProfilerAttached();
+        return !NativeProfilerHelper.IsProfilerInitialized();
     }
 
     private static bool IsRedirectEnabled()

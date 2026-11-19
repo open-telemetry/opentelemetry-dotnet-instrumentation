@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using TestApplication.Shared;
 using TestApplication.StartupHookIsolation;
@@ -27,6 +28,68 @@ var exceptionMessage = ArgumentHelper.GetArgument(args, "--exception-message", s
 // 1. Sends a span with the name of the AssemblyLoadContext where the executing assembly is loaded
 var currentAlc = AssemblyLoadContext.GetLoadContext(Assembly.GetExecutingAssembly())!;
 Console.WriteLine($"[ALC] {currentAlc.Name}");
+
+// Loading a native image without CLR initialization must never change the managed marker.
+var nativeModuleToLoad = ArgumentHelper.GetArgument(args, "--load-native-module", string.Empty);
+var nativeHandle = string.IsNullOrEmpty(nativeModuleToLoad) ? 0 : NativeLibrary.Load(nativeModuleToLoad);
+try
+{
+    foreach (var (assemblyName, label) in new[]
+    {
+        ("OpenTelemetry.AutoInstrumentation.StartupHook", "STARTUPHOOK_MARKER"),
+        ("OpenTelemetry.AutoInstrumentation", "INSTRUMENTATION_MARKER")
+    })
+    {
+        var assembly = currentAlc.Assemblies.SingleOrDefault(candidate => candidate.GetName().Name == assemblyName);
+        if (assembly is null)
+        {
+            // Failed bootstrap intentionally leaves the managed instrumentation unloaded.
+            continue;
+        }
+
+        CheckMarker(assembly, label);
+        // Every module instance must be patched, even in additional collectible ALCs.
+        for (var i = 0; i < 2; i++)
+        {
+            var context = new AssemblyLoadContext($"{label}Copy{i}", isCollectible: true);
+            try
+            {
+                CheckMarker(context.LoadFromAssemblyPath(assembly.Location), $"{label}_COPY_{i}");
+            }
+            finally
+            {
+                context.Unload();
+            }
+        }
+    }
+}
+finally
+{
+    if (nativeHandle != 0)
+    {
+        NativeLibrary.Free(nativeHandle);
+    }
+}
+
+static void CheckMarker(Assembly startupHook, string label)
+{
+    var profilerResolutions = 0;
+    NativeLibrary.SetDllImportResolver(startupHook, (_, _, _) =>
+    {
+        profilerResolutions++;
+        return 0;
+    });
+    var helper = startupHook.GetType("OpenTelemetry.AutoInstrumentation.Util.NativeProfilerHelper", throwOnError: true)!;
+    var marker = helper.GetMethod("IsProfilerInitialized", BindingFlags.Public | BindingFlags.Static)!;
+    var initialized = (bool)marker.Invoke(null, null)!;
+    Console.WriteLine($"[{label}] {initialized}");
+    Console.WriteLine($"[{label}_NATIVE_RESOLUTIONS] {profilerResolutions}");
+    if (profilerResolutions != 0)
+    {
+        throw new InvalidOperationException("The initialization marker attempted native library resolution.");
+    }
+}
+
 using var activitySource = new ActivitySource("StartupHookIsolation.ActivitySource");
 using var activity = activitySource.StartActivity(currentAlc.Name!);
 BytecodeProbe.Run();

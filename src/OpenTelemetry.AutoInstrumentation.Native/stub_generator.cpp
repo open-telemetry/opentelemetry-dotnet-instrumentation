@@ -26,6 +26,54 @@ StubGenerator::StubGenerator(CorProfiler*            profiler,
 
 StubGenerator::~StubGenerator() {}
 
+HRESULT StubGenerator::PatchProfilerInitializationMarker(const ModuleID module_id)
+{
+    ComPtr<IUnknown> metadata_interfaces;
+    auto             hr = m_pICorProfilerInfo->GetModuleMetaData(module_id, ofRead | ofWrite, IID_IMetaDataImport2,
+                                                                 metadata_interfaces.GetAddressOf());
+    if (hr != S_OK)
+    {
+        Logger::Warn("PatchProfilerInitializationMarker: failed to get metadata for ", module_id);
+        return FAILED(hr) ? hr : E_FAIL;
+    }
+
+    const auto& metadata_import = metadata_interfaces.As<IMetaDataImport2>(IID_IMetaDataImport);
+    mdTypeDef   helper_type     = mdTokenNil;
+    hr = metadata_import->FindTypeDefByName(native_profiler_helper_type.c_str(), mdTokenNil, &helper_type);
+    if (FAILED(hr))
+    {
+        Logger::Warn("PatchProfilerInitializationMarker: helper type not found in ", module_id);
+        return hr;
+    }
+
+    // Exact static bool() signature: do not patch another overload or an instance method.
+    const COR_SIGNATURE signature[]   = {IMAGE_CEE_CS_CALLCONV_DEFAULT, 0, ELEMENT_TYPE_BOOLEAN};
+    mdMethodDef         marker_method = mdTokenNil;
+    hr = metadata_import->FindMethod(helper_type, profiler_initialized_method.c_str(), signature, sizeof(signature),
+                                     &marker_method);
+    if (FAILED(hr))
+    {
+        Logger::Warn("PatchProfilerInitializationMarker: static bool marker not found in ", module_id);
+        return hr;
+    }
+
+    // Replace the complete default body, including Debug locals/branches, with CLR-owned IL.
+    ILRewriter rewriter(m_pICorProfilerInfo, nullptr, module_id, marker_method);
+    rewriter.InitializeTiny();
+    auto* result     = rewriter.NewILInstr();
+    result->m_opcode = CEE_LDC_I4_1;
+    rewriter.InsertBefore(rewriter.GetILList(), result);
+    auto* ret     = rewriter.NewILInstr();
+    ret->m_opcode = CEE_RET;
+    rewriter.InsertBefore(rewriter.GetILList(), ret);
+    hr = rewriter.Export();
+    if (FAILED(hr))
+    {
+        Logger::Warn("PatchProfilerInitializationMarker: failed to export marker for ", module_id, ", result ", hr);
+    }
+    return hr;
+}
+
 HRESULT StubGenerator::PatchProcessStartupHooks(const ModuleID module_id, const WSTRING& startup_hook_assembly_path)
 {
     if (startup_hook_assembly_path.empty())

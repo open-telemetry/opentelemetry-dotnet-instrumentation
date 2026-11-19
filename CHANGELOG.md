@@ -22,6 +22,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Fixed StartupHook mode selection and managed instrumentation initialization to
+  use native-rewritten managed markers without probing or loading native libraries.
 - Preserve async target results, cleanup, and bubble-up exceptions when CallTarget
   continuation callbacks fail.
 
@@ -205,8 +207,6 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
-- Fixed StartupHook mode selection and native interop to check whether the
-  OpenTelemetry native profiler is attached.
 - Fixed `ORACLEMDA` bytecode instrumentation logging an
   `AmbiguousMatchException` on every `OracleConnection.Open` and
   `OracleConnection.OpenAsync` call, which prevented the integration from

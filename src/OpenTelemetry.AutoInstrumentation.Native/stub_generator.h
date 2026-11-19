@@ -31,6 +31,8 @@ public:
 
     ~StubGenerator();
 
+    HRESULT PatchProfilerInitializationMarker(const ModuleID module_id);
+
     HRESULT PatchProcessStartupHooks(const ModuleID module_id, const WSTRING& startup_hook_assembly_path);
 
 private:

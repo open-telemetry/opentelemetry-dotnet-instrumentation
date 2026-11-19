@@ -25,7 +25,7 @@ internal class NativeProfilerDiagnosticsRule : Rule
 
     internal override bool Evaluate()
     {
-        if (NativeProfilerHelper.IsProfilerAttached())
+        if (NativeProfilerHelper.IsProfilerInitialized())
         {
             return true;
         }
@@ -38,7 +38,7 @@ internal class NativeProfilerDiagnosticsRule : Rule
         }
 
         var profilerId = EnvironmentHelper.GetEnvironmentVariable(ProfilerIdVariable);
-        if (!NativeProfilerHelper.IsOpenTelemetryProfiler(profilerId))
+        if (!string.Equals(profilerId, ProfilerId, StringComparison.OrdinalIgnoreCase))
         {
             Logger.Warning("The CLR profiler is enabled, but a different profiler ID was provided '{0}'.", profilerId);
 
@@ -46,7 +46,7 @@ internal class NativeProfilerDiagnosticsRule : Rule
             return true;
         }
 
-        Logger.Error("IsProfilerAttached returned false, the native log should describe the root cause.");
+        Logger.Error("IsProfilerInitialized returned false, the native log should describe the root cause.");
 
         if (Environment.Is64BitProcess)
         {

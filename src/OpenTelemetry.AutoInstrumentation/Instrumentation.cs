@@ -95,9 +95,7 @@ internal static class Instrumentation
         }
 #endif
 
-#if !NETFRAMEWORK
-        bool profilerAvailable;
-#endif
+        var profilerInitialized = NativeProfilerHelper.IsProfilerInitialized();
         try
         {
             // Initialize SdkSelfDiagnosticsEventListener to create an EventListener for the OpenTelemetry SDK
@@ -114,13 +112,7 @@ internal static class Instrumentation
 #endif
             AppDomain.CurrentDomain.DomainUnload += OnExit;
 
-#if NETFRAMEWORK
-            // The native profiler has already injected the Loader to reach managed initialization.
-            ContinuousProfiler.Initialize(_pluginManager!);
-#else
-            profilerAvailable = NativeProfilerHelper.IsProfilerAttached();
-
-            if (profilerAvailable)
+            if (profilerInitialized)
             {
                 ContinuousProfiler.Initialize(_pluginManager!);
             }
@@ -128,7 +120,6 @@ internal static class Instrumentation
             {
                 Logger.Information("OpenTelemetry native profiler is unavailable. Continuous Profiler will not be started even if configured correctly.");
             }
-#endif
 
             if (TracerSettings.Value.TracesEnabled || MetricSettings.Value.MetricsEnabled)
             {
@@ -197,9 +188,7 @@ internal static class Instrumentation
             throw;
         }
 
-#if !NETFRAMEWORK
-        if (profilerAvailable)
-#endif
+        if (profilerInitialized)
         {
             RegisterSharedBytecodeInstrumentations(InstrumentationDefinitions.GetSharedDefinitions());
 
@@ -221,12 +210,10 @@ internal static class Instrumentation
                 Logger.Error(ex, "Exception occurred while registering instrumentations from plugins.");
             }
         }
-#if !NETFRAMEWORK
         else
         {
             Logger.Debug("Skipping bytecode instrumentation registration because the OpenTelemetry native profiler is unavailable.");
         }
-#endif
 
         if (TracerSettings.Value.OpenTracingEnabled)
         {
@@ -466,8 +453,9 @@ internal static class Instrumentation
     {
         try
         {
-            if (GeneralSettings.IsValueCreated && GeneralSettings.Value.ProfilerEnabled)
+            if (GeneralSettings.IsValueCreated && NativeProfilerHelper.IsProfilerInitialized())
             {
+                // The marker is rewritten alongside native import mappings on .NET Framework too.
                 // Join the native sampler while it can still make CLR calls. By the time the CLR invokes
                 // the native Shutdown callback, it can park the sampler inside EnumThreads until exit.
                 NativeMethods.ShutdownContinuousProfiler();

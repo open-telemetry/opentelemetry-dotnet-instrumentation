@@ -46,6 +46,7 @@ public class PluginsTests : TestHelper
 
         Assert.Contains("COR_ENABLE_PROFILING cleared after native bootstrap.", standardOutput, StringComparison.Ordinal);
         Assert.Matches(@"The profiler has been initialized with [1-9]\d* shared definitions", standardOutput);
+        Assert.DoesNotContain("Failed to shut down the native continuous profiler at process exit.", standardOutput, StringComparison.Ordinal);
     }
 #endif
 
