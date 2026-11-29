@@ -13,9 +13,6 @@ using Serilog;
 #if SERILOG_HOSTING
 using Serilog.Extensions.Logging;
 #endif
-#if SERILOG_SINKS_OPENTELEMETRY
-using Serilog.Sinks.OpenTelemetry;
-#endif
 using TestApplication.Shared;
 
 namespace TestApplication.SerilogBridge;
@@ -45,11 +42,6 @@ internal static class Program
                 break;
             case "static-logger-write-to-providers":
                 LogUsingStaticLoggerThatWritesToProviders();
-                break;
-#endif
-#if SERILOG_SINKS_OPENTELEMETRY
-            case "opentelemetry-sink":
-                LogWithApplicationOpenTelemetrySink();
                 break;
 #endif
             default:
@@ -168,38 +160,6 @@ internal static class Program
         }
 
         Log.CloseAndFlush();
-    }
-#endif
-
-#if SERILOG_SINKS_OPENTELEMETRY
-    private static void LogWithApplicationOpenTelemetrySink()
-    {
-        var endpoint = $"{Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")}/v1/logs";
-
-        using (var rootSinkLogger = new LoggerConfiguration()
-                   .WriteTo.OpenTelemetry(options => ConfigureApplicationSink(options, endpoint))
-                   .CreateLogger())
-        {
-            rootSinkLogger.Information("Logged through the application OpenTelemetry sink");
-        }
-
-        using (var subLoggerSinkLogger = new LoggerConfiguration()
-                   .WriteTo.Logger(subLogger => subLogger.WriteTo.OpenTelemetry(options => ConfigureApplicationSink(options, endpoint)))
-                   .CreateLogger())
-        {
-            subLoggerSinkLogger.Information("Logged through the application OpenTelemetry sink in a sub-logger");
-        }
-
-        using (var bridgedLogger = new LoggerConfiguration().CreateLogger())
-        {
-            bridgedLogger.Information("Logged through a logger without the application OpenTelemetry sink");
-        }
-    }
-
-    private static void ConfigureApplicationSink(BatchedOpenTelemetrySinkOptions options, string endpoint)
-    {
-        options.Endpoint = endpoint;
-        options.Protocol = OtlpProtocol.HttpProtobuf;
     }
 #endif
 

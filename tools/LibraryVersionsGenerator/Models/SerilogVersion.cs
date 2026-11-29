@@ -12,7 +12,4 @@ internal sealed class SerilogVersion : PackageVersion
 
     [PackageDependency("Serilog.Extensions.Hosting", "SerilogExtensionsHosting")]
     public required string SerilogExtensionsHostingVersion { get; set; }
-
-    [PackageDependency("Serilog.Sinks.OpenTelemetry", "SerilogSinksOpenTelemetry")]
-    public required string SerilogSinksOpenTelemetryVersion { get; set; }
 }

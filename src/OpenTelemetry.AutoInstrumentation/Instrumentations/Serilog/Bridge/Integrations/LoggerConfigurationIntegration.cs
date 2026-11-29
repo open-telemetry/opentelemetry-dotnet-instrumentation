@@ -36,11 +36,7 @@ public static class LoggerConfigurationIntegration
         try
         {
             var loggerProviders = new List<ILoggerProviderCollection>();
-            if (ExportsToOpenTelemetry(instance, depth: 0, loggerProviders))
-            {
-                Logger.Debug("Serilog bridge not added: the logger already writes to Serilog.Sinks.OpenTelemetry.");
-                return CallTargetState.GetDefault();
-            }
+            WalkSinks(instance, depth: 0, loggerProviders);
 
             var sinks = instance.DuckCast<ILoggerConfiguration>().LogEventSinks;
             var sink = new OpenTelemetrySerilogSink { LoggerProviders = loggerProviders };
@@ -56,33 +52,27 @@ public static class LoggerConfigurationIntegration
 
     // Walks every field that holds a sink, so wrapper field names that differ per Serilog version do not matter.
     // A bridge sink found here was added by a sub-logger's CreateLogger call, which runs first, so it is disabled.
-    private static bool ExportsToOpenTelemetry(object node, int depth, List<ILoggerProviderCollection> loggerProviders)
+    private static void WalkSinks(object node, int depth, List<ILoggerProviderCollection> loggerProviders)
     {
         if (node is IDuckType { Instance: OpenTelemetrySerilogSink bridgeSink })
         {
             bridgeSink.Disabled = true;
-            return false;
+            return;
         }
 
         var type = node.GetType();
-        if (type.FullName is "Serilog.Sinks.OpenTelemetry.OpenTelemetrySink")
-        {
-            return true;
-        }
-
         if (type.FullName is "Serilog.Extensions.Logging.LoggerProviderCollectionSink")
         {
             loggerProviders.Add(node.DuckCast<ILoggerProviderCollectionSink>().Providers);
-            return false;
+            return;
         }
 
         // Bounds the walk when a sink graph has a cycle.
         if (depth > 10)
         {
-            return false;
+            return;
         }
 
-        var found = false;
         for (var declaringType = type; declaringType != null; declaringType = declaringType.BaseType)
         {
             foreach (var field in declaringType.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
@@ -90,26 +80,27 @@ public static class LoggerConfigurationIntegration
                 var value = field.GetValue(node);
                 if (value is not null && IsSink(value.GetType()))
                 {
-                    found |= ExportsToOpenTelemetry(value, depth + 1, loggerProviders);
+                    WalkSinks(value, depth + 1, loggerProviders);
                 }
                 else if (value is IEnumerable items && IsSink(GetElementType(field.FieldType)))
                 {
                     foreach (var item in items)
                     {
-                        found |= item is not null && ExportsToOpenTelemetry(item, depth + 1, loggerProviders);
+                        if (item is not null)
+                        {
+                            WalkSinks(item, depth + 1, loggerProviders);
+                        }
                     }
                 }
             }
         }
-
-        return found;
     }
 
     private static bool IsSink(Type? type)
     {
         return type is not null &&
-               (type.Name is "ILogEventSink" or "IBatchedLogEventSink" ||
-                type.GetInterfaces().Any(i => i.Name is "ILogEventSink" or "IBatchedLogEventSink"));
+               (type.Name is "ILogEventSink" ||
+                type.GetInterfaces().Any(i => i.Name is "ILogEventSink"));
     }
 
     private static Type? GetElementType(Type type)

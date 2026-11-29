@@ -20,9 +20,11 @@ through `ILogger` would be exported twice.
 With `UseSerilog()` or `services.AddSerilog()`, Serilog replaces the
 `ILoggerFactory`, and the bridge also exports events written through `ILogger`.
 
-The bridge skips a logger that already sends its events to OpenTelemetry,
-through `Serilog.Sinks.OpenTelemetry` or through `ILogger` providers that
-include an OpenTelemetry logger provider
+If a logger also writes to `Serilog.Sinks.OpenTelemetry`, the bridge and
+the sink both export its events.
+
+The bridge skips a logger that already sends its events to OpenTelemetry
+through `ILogger` providers that include an OpenTelemetry logger provider
 (for example `UseSerilog(writeToProviders: true)`).
 
 ## `Serilog` log events conversion

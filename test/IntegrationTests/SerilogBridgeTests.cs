@@ -241,41 +241,11 @@ public class SerilogBridgeTests : TestHelper
         collector.AssertCollected();
     }
 
-    [SkippableTheory]
-    [Trait("Category", "EndToEnd")]
-    [MemberData(nameof(LibraryVersion.Serilog), MemberType = typeof(LibraryVersion))]
-    public void SubmitLogs_ThroughSerilogBridge_OnlyForLoggersWithoutApplicationOpenTelemetrySink(string packageVersion)
-    {
-        SkipIfSerilogCompanionPackagesAreNotTested(packageVersion);
-
-        using var collector = new MockLogsCollector(Output);
-        SetExporter(collector);
-
-        // The application sink exports the first two records itself, so the bridge must skip those loggers.
-        collector.ExpectCollected(
-            records =>
-                records.Count(logRecord => VerifyBody(logRecord, "Logged through the application OpenTelemetry sink")) == 1 &&
-                records.Count(logRecord => VerifyBody(logRecord, "Logged through the application OpenTelemetry sink in a sub-logger")) == 1 &&
-                records.Count(logRecord => VerifyBody(logRecord, "Logged through a logger without the application OpenTelemetry sink")) == 1,
-            "Expected each record exported once.");
-
-        EnableBytecodeInstrumentation();
-        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE", "true");
-
-        RunTestApplication(new()
-        {
-            PackageVersion = packageVersion,
-            Arguments = "--mode opentelemetry-sink"
-        });
-
-        collector.AssertCollected();
-    }
-
     private static void SkipIfSerilogCompanionPackagesAreNotTested(string packageVersion)
     {
         if (!string.IsNullOrEmpty(packageVersion) && Version.Parse(packageVersion) < new Version(3, 1, 1))
         {
-            throw new SkipException("Serilog.Extensions.Hosting and Serilog.Sinks.OpenTelemetry are not tested with Serilog < 3.1.1.");
+            throw new SkipException("Serilog.Extensions.Hosting is not tested with Serilog < 3.1.1.");
         }
     }
 
