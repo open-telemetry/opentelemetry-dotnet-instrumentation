@@ -269,7 +269,8 @@ and [logs bridge](./log4net-bridge.md).
 \[3\]:  Instrumentation provides both [trace context injection](./log-trace-correlation.md#log4net-trace-context-injection)
 and [logs bridge](./nlog-bridge.md).
 
-\[4\]: Instrumentation provides [logs bridge](./serilog-bridge.md).
+\[4\]: Instrumentation provides both [trace context injection](./log-trace-correlation.md#serilog-trace-context-injection)
+and [logs bridge](./serilog-bridge.md).
 
 ### Instrumentation options
 

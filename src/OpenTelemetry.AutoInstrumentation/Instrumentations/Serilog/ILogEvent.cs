@@ -22,6 +22,8 @@ internal interface ILogEvent
     public Exception? Exception { get; }
 
     public string RenderMessage(IFormatProvider? formatProvider);
+
+    public void AddPropertyIfAbsent(object property);
 }
 
 internal interface IMessageTemplate
@@ -52,10 +54,19 @@ internal interface IElementsValue
     public IEnumerable Elements { get; }
 }
 
+// Wraps https://github.com/serilog/serilog/blob/v4.4.0/src/Serilog/Core/ILogEventPropertyFactory.cs
+internal interface ILogEventPropertyFactory
+{
+    public object CreateProperty(string name, object? value, bool destructureObjects);
+}
+
 internal interface ILoggerConfiguration
 {
     [DuckField(Name = "_logEventSinks")]
     public IList LogEventSinks { get; }
+
+    [DuckField(Name = "_enrichers")]
+    public IList Enrichers { get; }
 }
 
 // Wraps https://github.com/serilog/serilog-extensions-logging/blob/v10.0.0/src/Serilog.Extensions.Logging/Extensions/Logging/LoggerProviderCollectionSink.cs

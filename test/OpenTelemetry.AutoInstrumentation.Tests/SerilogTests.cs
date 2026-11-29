@@ -1,9 +1,14 @@
 // Copyright The OpenTelemetry Authors
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Diagnostics;
 using System.Globalization;
+using OpenTelemetry.AutoInstrumentation.DuckTyping;
 using OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.Bridge;
+using OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.TraceContextInjection;
 using OpenTelemetry.Trace;
+using Serilog;
+using Serilog.Core;
 using Serilog.Events;
 
 namespace OpenTelemetry.AutoInstrumentation.Tests;
@@ -258,8 +263,70 @@ public class SerilogTests
         Assert.Equal("[(\"a\": 1)]", Convert.ToString(converted, CultureInfo.InvariantCulture));
     }
 
+    [Fact]
+    public void TraceContextEnricher_AddsTraceContextOfCurrentActivity()
+    {
+        var sink = new CollectingSink();
+        using var logger = CreateLoggerWithTraceContextEnricher(sink);
+        using var activity = new Activity("test-operation");
+        activity.Start();
+        activity.ActivityTraceFlags = ActivityTraceFlags.Recorded;
+
+        logger.Information("Hello");
+
+        var properties = Assert.Single(sink.Events).Properties;
+        Assert.Equal(activity.TraceId.ToHexString(), Assert.IsType<ScalarValue>(Assert.Contains("TraceId", properties)).Value);
+        Assert.Equal(activity.SpanId.ToHexString(), Assert.IsType<ScalarValue>(Assert.Contains("SpanId", properties)).Value);
+        Assert.Equal("01", Assert.IsType<ScalarValue>(Assert.Contains("TraceFlags", properties)).Value);
+    }
+
+    [Fact]
+    public void TraceContextEnricher_KeepsExistingProperty_WhenPropertyWithSameNameExists()
+    {
+        var sink = new CollectingSink();
+        using var logger = CreateLoggerWithTraceContextEnricher(sink);
+        using var activity = new Activity("test-operation");
+        activity.Start();
+        activity.ActivityTraceFlags = ActivityTraceFlags.Recorded;
+
+        logger.ForContext("TraceId", "application").Information("Hello");
+
+        var properties = Assert.Single(sink.Events).Properties;
+        Assert.Equal("application", Assert.IsType<ScalarValue>(Assert.Contains("TraceId", properties)).Value);
+        Assert.Equal(activity.SpanId.ToHexString(), Assert.IsType<ScalarValue>(Assert.Contains("SpanId", properties)).Value);
+        Assert.Equal("01", Assert.IsType<ScalarValue>(Assert.Contains("TraceFlags", properties)).Value);
+    }
+
+    [Fact]
+    public void TraceContextEnricher_AddsNothing_WhenNoActivityIsCurrent()
+    {
+        var sink = new CollectingSink();
+        using var logger = CreateLoggerWithTraceContextEnricher(sink);
+
+        logger.Information("Hello");
+
+        Assert.Empty(Assert.Single(sink.Events).Properties);
+    }
+
+    // Built the same way as the instrumentation adds it, so the reverse duck type proxy is what Serilog calls.
+    private static global::Serilog.Core.Logger CreateLoggerWithTraceContextEnricher(CollectingSink sink)
+    {
+        var enricher = (ILogEventEnricher)new TraceContextEnricher().DuckImplement(typeof(ILogEventEnricher));
+        return new LoggerConfiguration().Enrich.With(enricher).WriteTo.Sink(sink).CreateLogger();
+    }
+
     private static int GetOpenTelemetrySeverityValue(string val)
     {
         return (int)Enum.Parse(OpenTelemetryLogSeverityType, val);
+    }
+
+    private sealed class CollectingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = [];
+
+        public void Emit(LogEvent logEvent)
+        {
+            Events.Add(logEvent);
+        }
     }
 }

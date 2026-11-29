@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Google.Protobuf;
 using IntegrationTests.Helpers;
 using OpenTelemetry.Proto.Common.V1;
@@ -143,6 +144,53 @@ public class SerilogBridgeTests : TestHelper
         collector.AssertEmpty();
     }
 
+    [Theory]
+    [Trait("Category", "EndToEnd")]
+    [MemberData(nameof(LibraryVersion.Serilog), MemberType = typeof(LibraryVersion))]
+    public void TraceContext_IsInjectedIntoCurrentSerilogLogsDestination(string packageVersion)
+    {
+        EnableBytecodeInstrumentation();
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE", "false");
+
+        var (standardOutput, _, _) = RunTestApplication(new()
+        {
+            PackageVersion = packageVersion,
+            Arguments = "--mode trace-context-injection"
+        });
+
+        AssertTraceContextInStandardOutput(standardOutput, packageVersion);
+    }
+
+    [Theory]
+    [Trait("Category", "EndToEnd")]
+    [MemberData(nameof(LibraryVersion.Serilog), MemberType = typeof(LibraryVersion))]
+    public void SubmitLogs_WithoutTraceContextAttributes_ThroughSerilogBridge(string packageVersion)
+    {
+        using var collector = new MockLogsCollector(Output);
+        SetExporter(collector);
+
+        collector.ExpectCollected(
+            records =>
+                records.Count == 3 &&
+                records.Count(logRecord =>
+                    VerifyBody(logRecord, "Logged inside an activity") &&
+                    VerifyTraceContext(logRecord)) == 1 &&
+                records.All(logRecord => logRecord.Attributes.All(value => value.Key is not ("TraceId" or "SpanId" or "TraceFlags"))),
+            "Expected three records, and no TraceId, SpanId or TraceFlags attribute, also for an application property with one of these names.");
+
+        EnableBytecodeInstrumentation();
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE", "true");
+
+        var (standardOutput, _, _) = RunTestApplication(new()
+        {
+            PackageVersion = packageVersion,
+            Arguments = "--mode trace-context-injection"
+        });
+
+        AssertTraceContextInStandardOutput(standardOutput, packageVersion);
+        collector.AssertCollected();
+    }
+
     [SkippableTheory]
     [Trait("Category", "EndToEnd")]
     [MemberData(nameof(LibraryVersion.Serilog), MemberType = typeof(LibraryVersion))]
@@ -247,6 +295,15 @@ public class SerilogBridgeTests : TestHelper
         {
             throw new SkipException("Serilog.Extensions.Hosting is not tested with Serilog < 3.1.1.");
         }
+    }
+
+    private static void AssertTraceContextInStandardOutput(string standardOutput, string packageVersion)
+    {
+        // Serilog 3.1+ renders its own TraceId and SpanId and stores no trace flags, so nothing is injected there.
+        var traceFlags = !string.IsNullOrEmpty(packageVersion) && Version.Parse(packageVersion) < new Version(3, 1) ? "[a-f0-9]{2}" : string.Empty;
+        var regex = new Regex($@"^Logged inside an activity TraceId=[a-f0-9]{{32}} SpanId=[a-f0-9]{{16}} TraceFlags={traceFlags}\r?$", RegexOptions.Multiline);
+        Assert.Matches(regex, standardOutput);
+        Assert.Contains("Logged outside of an activity TraceId= SpanId= TraceFlags=" + Environment.NewLine, standardOutput, StringComparison.Ordinal);
     }
 
     private static bool VerifyPropertyAttributes(LogRecord logRecord)

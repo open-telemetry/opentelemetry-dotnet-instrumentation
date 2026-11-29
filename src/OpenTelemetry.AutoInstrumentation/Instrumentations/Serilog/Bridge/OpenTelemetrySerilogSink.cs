@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Reflection;
 using OpenTelemetry.AutoInstrumentation.DuckTyping;
 using OpenTelemetry.AutoInstrumentation.Instrumentations.LogBridge;
+using OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.TraceContextInjection;
 using OpenTelemetry.AutoInstrumentation.Logging;
 using OpenTelemetry.Logs;
 
@@ -54,7 +55,8 @@ internal class OpenTelemetrySerilogSink
         {
             var property = item.DuckCast<LogEventProperty>();
             var key = property.Key;
-            if (includeFormattedMessage && key == RenderedMessageAttribute)
+            if (key is TraceContextEnricher.TraceIdPropertyName or TraceContextEnricher.SpanIdPropertyName or TraceContextEnricher.TraceFlagsPropertyName ||
+                (includeFormattedMessage && key == RenderedMessageAttribute))
             {
                 continue;
             }

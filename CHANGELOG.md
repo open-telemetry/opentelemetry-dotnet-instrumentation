@@ -13,6 +13,10 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Experimental [`Serilog`](https://www.nuget.org/packages/Serilog/) logs bridge
   for versions `2.*` to `4.*`. To enable it, set
   `OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE` to `true`.
+- Experimental trace context injection for
+  [`Serilog`](https://www.nuget.org/packages/Serilog/) versions `2.*`
+  to `3.0.*`. It adds the `TraceId`, `SpanId` and `TraceFlags` properties
+  to log events.
 
 ### Changed
 

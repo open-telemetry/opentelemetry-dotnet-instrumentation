@@ -38,7 +38,8 @@ the following way:
 - `MessageTemplate.Text` is set as a `Body`
 - The `SourceContext` property is set as an `InstrumentationScope.Name`.
   Without it, the scope name is empty.
-- Other properties are added as attributes with the same names.
+- Other properties, apart from `TraceId`, `SpanId` and `TraceFlags`, are
+  added as attributes with the same names.
   Structures and dictionaries become maps, sequences become arrays, and
   non-primitive scalars such as `DateTime` become invariant-culture strings.
   Values that cannot be nested, such as an array in an array, are exported

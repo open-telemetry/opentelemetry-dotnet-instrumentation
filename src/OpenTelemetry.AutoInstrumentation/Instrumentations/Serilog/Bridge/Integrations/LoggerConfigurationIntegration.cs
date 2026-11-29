@@ -5,6 +5,7 @@ using System.Collections;
 using System.Reflection;
 using OpenTelemetry.AutoInstrumentation.CallTarget;
 using OpenTelemetry.AutoInstrumentation.DuckTyping;
+using OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.TraceContextInjection;
 using OpenTelemetry.AutoInstrumentation.Logging;
 
 namespace OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.Bridge.Integrations;
@@ -28,7 +29,26 @@ public static class LoggerConfigurationIntegration
 
     internal static CallTargetState OnMethodBegin<TTarget>(TTarget instance)
     {
-        if (!Instrumentation.LogSettings.Value.EnableSerilogBridge || instance is null)
+        if (instance is null)
+        {
+            return CallTargetState.GetDefault();
+        }
+
+        try
+        {
+            // Serilog 3.1 and later store the trace context on LogEvent.
+            if (instance.GetType().Assembly.GetType("Serilog.Events.LogEvent")?.GetProperty("TraceId") is null)
+            {
+                var enrichers = instance.DuckCast<ILoggerConfiguration>().Enrichers;
+                enrichers.Add(new TraceContextEnricher().DuckImplement(enrichers.GetType().GetGenericArguments()[0]));
+            }
+        }
+        catch (Exception e)
+        {
+            Logger.Debug(e, "Failed to add the Serilog trace context enricher.");
+        }
+
+        if (!Instrumentation.LogSettings.Value.EnableSerilogBridge)
         {
             return CallTargetState.GetDefault();
         }

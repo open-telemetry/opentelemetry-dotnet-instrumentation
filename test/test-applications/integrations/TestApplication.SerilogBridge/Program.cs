@@ -13,6 +13,7 @@ using Serilog;
 #if SERILOG_HOSTING
 using Serilog.Extensions.Logging;
 #endif
+using Serilog.Formatting.Display;
 using TestApplication.Shared;
 
 namespace TestApplication.SerilogBridge;
@@ -35,6 +36,9 @@ internal static class Program
                 break;
             case "sub-logger":
                 LogThroughSubLogger();
+                break;
+            case "trace-context-injection":
+                LogWithTraceContextInOutputTemplate();
                 break;
 #if SERILOG_HOSTING
             case "use-serilog":
@@ -106,6 +110,27 @@ internal static class Program
             .CreateLogger();
 
         rootLogger.Information("Logged through a root logger with a sub-logger");
+    }
+
+    private static void LogWithTraceContextInOutputTemplate()
+    {
+        var capturingSink = new CapturingSink();
+        using (var logger = new LoggerConfiguration().WriteTo.Sink(capturingSink).CreateLogger())
+        {
+            using (Source.StartActivity("ManuallyStarted"))
+            {
+                logger.Information("Logged inside an activity");
+                logger.ForContext("TraceId", "application").Information("Logged with an application TraceId property");
+            }
+
+            logger.Information("Logged outside of an activity");
+        }
+
+        var formatter = new MessageTemplateTextFormatter("{Message} TraceId={TraceId} SpanId={SpanId} TraceFlags={TraceFlags}{NewLine}", null);
+        foreach (var logEvent in capturingSink.Events)
+        {
+            formatter.Format(logEvent, Console.Out);
+        }
     }
 
 #if SERILOG_HOSTING
