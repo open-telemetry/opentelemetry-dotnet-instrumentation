@@ -23,9 +23,11 @@ With `UseSerilog()` or `services.AddSerilog()`, Serilog replaces the
 If a logger also writes to `Serilog.Sinks.OpenTelemetry`, the bridge and
 the sink both export its events.
 
-The bridge skips a logger that already sends its events to OpenTelemetry
-through `ILogger` providers that include an OpenTelemetry logger provider
-(for example `UseSerilog(writeToProviders: true)`).
+The bridge skips an event that the logger already sends to an OpenTelemetry
+`ILogger` provider, for example with `UseSerilog(writeToProviders: true)`.
+The bridge reads the minimum levels in front of the provider, but not the
+filters. An event can be exported twice if a filter, a condition or a wrapper
+such as `WriteTo.Async(...)` is in front of the provider.
 
 ## `Serilog` log events conversion
 
@@ -47,7 +49,8 @@ the following way:
   the rendered message takes precedence over any Serilog property named
   `serilog.rendered_message` and is exported under that attribute name.
 - `Exception` is used to populate the following properties: `exception.type`,
-  `exception.message`, `exception.stacktrace`
+  `exception.message`, `exception.stacktrace`. A Serilog property with one of
+  these names takes precedence.
 - The trace context comes from the `TraceId` and `SpanId` that the event
   stores (Serilog 3.1 and later), or from `Activity.Current` (earlier
   versions). Serilog stores no trace flags. The bridge uses the flags of
@@ -68,3 +71,6 @@ the following way:
 
 If a logger writes to `WriteTo.Logger(existingLogger)`, events written
 directly to `existingLogger` are not exported.
+
+If a logger writes to an OpenTelemetry `ILogger` provider, the bridge does not
+export its events after the host is disposed.

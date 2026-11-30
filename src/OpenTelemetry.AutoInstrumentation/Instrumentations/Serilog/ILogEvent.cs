@@ -70,6 +70,24 @@ internal interface ILoggerProviderCollection
     public IEnumerable Providers { get; }
 }
 
+internal interface ILogger
+{
+    [Duck(ParameterTypeNames = ["Serilog.Events.LogEventLevel, Serilog"])]
+    public bool IsEnabled(int level);
+}
+
+// Wraps https://github.com/serilog/serilog/blob/v4.4.0/src/Serilog/Core/Sinks/RestrictedSink.cs
+internal interface IRestrictedSink
+{
+    [DuckField(Name = "_levelSwitch")]
+    public ILoggingLevelSwitch LevelSwitch { get; }
+}
+
+internal interface ILoggingLevelSwitch
+{
+    public int MinimumLevel { get; }
+}
+
 // Wraps KeyValuePair<string, LogEventPropertyValue>
 [DuckCopy]
 internal struct LogEventProperty

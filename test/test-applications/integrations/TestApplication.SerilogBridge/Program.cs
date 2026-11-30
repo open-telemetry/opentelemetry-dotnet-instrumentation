@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 #endif
 using Serilog;
 #if SERILOG_HOSTING
+using Serilog.Events;
 using Serilog.Extensions.Logging;
 #endif
 using TestApplication.Shared;
@@ -72,6 +73,13 @@ internal static class Program
         logger.Information("Nested {@Points} and {@Levels}", Points, new { L2 = new { L3 = new { L4 = new { X = 1 } } } });
         logger.ForContext("serilog.rendered_message", "Application property").Warning("Logged outside of an activity");
         logger.Error(GetException(), "Exception occurred");
+        logger.ForContext("exception.message", "Application property").Error(GetException(), "Exception occurred with an application property");
+        logger
+            .ForContext("exception.type", "Application type")
+            .ForContext("exception.message", "Application message")
+            .ForContext("exception.stacktrace", "Application stack trace")
+            .Error(GetException(), "Exception occurred with three application properties");
+        logger.ForContext("exception.message", "Application property").Warning("Application property without an exception");
 
         // Serilog 3.1+ stores the trace context in the event, so a replayed event keeps the context of its first write.
         var capturingSink = new CapturingSink();
@@ -96,6 +104,18 @@ internal static class Program
         foreach (var logEvent in capturingSink.Events)
         {
             rootLogger.Write(logEvent);
+        }
+
+        var configuration = new LoggerConfiguration();
+        using var firstLogger = configuration.CreateLogger();
+        try
+        {
+            using var secondLogger = configuration.CreateLogger();
+        }
+        catch (InvalidOperationException)
+        {
+            // Serilog rejects a second CreateLogger call, and the first logger must continue to export.
+            firstLogger.Information("Logged after a second CreateLogger call");
         }
     }
 
@@ -150,6 +170,20 @@ internal static class Program
             lastProviders.AddProvider(NullLoggerProvider.Instance);
             using var threeProvidersLogger = new LoggerConfiguration().WriteTo.Providers(otherProviders).WriteTo.Providers(providers).WriteTo.Providers(lastProviders).CreateLogger();
             threeProvidersLogger.Information("Logged through Serilog to three provider collections");
+
+            // The sub-logger forwards only the Error event to the providers.
+            using var restrictedLogger = new LoggerConfiguration().WriteTo.Logger(subLogger => subLogger.MinimumLevel.Error().WriteTo.Providers(providers)).CreateLogger();
+            restrictedLogger.Information("Logged through Serilog below the minimum level of the sub-logger");
+            restrictedLogger.Error("Logged through Serilog at the minimum level of the sub-logger");
+
+            // The sink itself is restricted, so only the Error event reaches the providers.
+            using var restrictedSinkLogger = new LoggerConfiguration().WriteTo.Providers(providers, restrictedToMinimumLevel: LogEventLevel.Error).CreateLogger();
+            restrictedSinkLogger.Information("Logged through Serilog below the minimum level of the sink");
+            restrictedSinkLogger.Error("Logged through Serilog at the minimum level of the sink");
+
+            // The sub-logger does not forward the Information event, but the other route to the providers does.
+            using var twoRoutesLogger = new LoggerConfiguration().WriteTo.Logger(subLogger => subLogger.MinimumLevel.Error().WriteTo.Providers(providers)).WriteTo.Providers(providers).CreateLogger();
+            twoRoutesLogger.Information("Logged through Serilog to a restricted and an unrestricted provider route");
 
             // The application adds its own OpenTelemetry provider.
             using var applicationServices = new ServiceCollection().AddLogging(logging => logging.AddOpenTelemetry()).BuildServiceProvider();

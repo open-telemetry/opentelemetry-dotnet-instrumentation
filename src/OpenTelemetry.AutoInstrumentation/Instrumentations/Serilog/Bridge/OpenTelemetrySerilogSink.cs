@@ -25,7 +25,7 @@ internal class OpenTelemetrySerilogSink
 
     public bool Disabled { get; set; }
 
-    public List<ILoggerProviderCollection> LoggerProviders { get; set; } = [];
+    public List<Func<int, bool>> ProviderRoutes { get; set; } = [];
 
     [DuckReverseMethod(ParameterTypeNames = ["Serilog.Events.LogEvent, Serilog"])]
     public void Emit(ILogEvent logEvent)
@@ -36,14 +36,19 @@ internal class OpenTelemetrySerilogSink
             return;
         }
 
-        foreach (var loggerProviders in LoggerProviders)
+        var level = logEvent.Level;
+        foreach (var forwards in ProviderRoutes)
         {
-            foreach (var provider in loggerProviders.Providers)
+            try
             {
-                if (provider is OpenTelemetryLoggerProvider)
+                if (forwards(level))
                 {
                     return;
                 }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e, "Failed to check a route to the logger providers.");
             }
         }
 
@@ -74,6 +79,24 @@ internal class OpenTelemetrySerilogSink
             properties.Add(new KeyValuePair<string, object?>(RenderedMessageAttribute, logEvent.RenderMessage(null)));
         }
 
+        // RecordException adds all three attributes, so on a collision the bridge adds only the missing ones.
+        var exception = logEvent.Exception;
+        if (exception is not null && properties.Exists(property => property.Key is "exception.type" or "exception.message" or "exception.stacktrace"))
+        {
+            AddIfMissing("exception.type", exception.GetType().Name);
+            AddIfMissing("exception.message", exception.Message);
+            AddIfMissing("exception.stacktrace", ToInvariantString(exception));
+            exception = null;
+
+            void AddIfMissing(string key, string value)
+            {
+                if (!properties.Exists(property => property.Key == key))
+                {
+                    properties.Add(new KeyValuePair<string, object?>(key, value));
+                }
+            }
+        }
+
         var logger = GetLogger(sourceContext);
         if (logger is null)
         {
@@ -90,14 +113,13 @@ internal class OpenTelemetrySerilogSink
             context = stored is { TraceId: { } traceId, SpanId: { } spanId } ? new ActivityContext(traceId, spanId, ActivityTraceFlags.None) : default;
         }
 
-        var level = logEvent.Level;
         logEmitter(
             logger,
             logEvent.MessageTemplate.Text,
             logEvent.Timestamp.UtcDateTime,
             level >= 0 && level < LevelNames.Length ? LevelNames[level] : null,
             MapLogLevel(level),
-            logEvent.Exception,
+            exception,
             properties,
             context,
             null,
@@ -173,6 +195,21 @@ internal class OpenTelemetrySerilogSink
         }
 
         return value is IFormattable formattable ? formattable.ToString(null, CultureInfo.InvariantCulture) : value?.ToString();
+    }
+
+    // Same as the SDK's ExceptionExtensions.ToInvariantString, which RecordException uses.
+    private static string ToInvariantString(Exception exception)
+    {
+        var originalUICulture = Thread.CurrentThread.CurrentUICulture;
+        try
+        {
+            Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
+            return exception.ToString();
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentUICulture = originalUICulture;
+        }
     }
 
     private static Func<string?, object?>? CreateGetLoggerDelegate()

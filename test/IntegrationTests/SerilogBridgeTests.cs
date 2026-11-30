@@ -26,7 +26,7 @@ public class SerilogBridgeTests : TestHelper
 
         collector.ExpectCollected(
             records =>
-                records.Count == 11 &&
+                records.Count == 15 &&
                 records.Count(logRecord =>
                     VerifyBody(logRecord, "Hello {Name}, count {Count}, flag {Flag}, ratio {Ratio}, at {When}") &&
                     logRecord is { SeverityText: "Information", SeverityNumber: SeverityNumber.Info } &&
@@ -48,10 +48,25 @@ public class SerilogBridgeTests : TestHelper
                 records.Count(logRecord =>
                     VerifyBody(logRecord, "Exception occurred") &&
                     logRecord is { SeverityText: "Error", SeverityNumber: SeverityNumber.Error } &&
-                    VerifyExceptionAttributes(logRecord) &&
+                    VerifyExceptionAttributes(logRecord, "Example exception for testing") &&
                     logRecord.Attributes.Count == 3) == 1 &&
+                records.Count(logRecord =>
+                    VerifyBody(logRecord, "Exception occurred with an application property") &&
+                    logRecord.Attributes.Count == 3 &&
+                    VerifyExceptionAttributes(logRecord, "Application property")) == 1 &&
+                records.Count(logRecord =>
+                    VerifyBody(logRecord, "Exception occurred with three application properties") &&
+                    logRecord.Attributes.Count == 3 &&
+                    VerifyStringAttribute(logRecord, "exception.type", "Application type") &&
+                    VerifyStringAttribute(logRecord, "exception.message", "Application message") &&
+                    VerifyStringAttribute(logRecord, "exception.stacktrace", "Application stack trace")) == 1 &&
+                records.Count(logRecord =>
+                    VerifyBody(logRecord, "Application property without an exception") &&
+                    logRecord.Attributes.Count == 1 &&
+                    VerifyStringAttribute(logRecord, "exception.message", "Application property")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged after a second CreateLogger call")) == 1 &&
                 VerifyReplayedTraceContext(records, packageVersion),
-            "Expected the three Information records, the Warning record and the Error record, each exported once, and the trace context of each replayed event.");
+            "Expected each record exported once, with one value for each exception attribute key, also after a second CreateLogger call, and the trace context of each replayed event.");
 
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE", "true");
@@ -193,8 +208,13 @@ public class SerilogBridgeTests : TestHelper
                 records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog {Source}")) == 1 &&
                 records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog before the host is built")) == 1 &&
                 records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog to providers that the host does not use")) == 1 &&
-                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog to three provider collections")) == 1,
-            "Expected each record exported once, also before the host is built, for providers that the host does not use and for three provider collections.");
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog to three provider collections")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog below the minimum level of the sub-logger")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog at the minimum level of the sub-logger")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog below the minimum level of the sink")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog at the minimum level of the sink")) == 1 &&
+                records.Count(logRecord => VerifyBody(logRecord, "Logged through Serilog to a restricted and an unrestricted provider route")) == 1,
+            "Expected each record exported once, also before the host is built, for providers that the host does not use, for three provider collections, for providers behind a minimum level and for a second route without a minimum level.");
 
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE", "true");
@@ -334,11 +354,12 @@ public class SerilogBridgeTests : TestHelper
         return Convert.ToString(logRecord.Body, CultureInfo.InvariantCulture) == $"{{ \"stringValue\": \"{expectedBody}\" }}";
     }
 
-    private static bool VerifyExceptionAttributes(LogRecord logRecord)
+    private static bool VerifyExceptionAttributes(LogRecord logRecord, string expectedMessage)
     {
         // The SDK records Exception.GetType().Name, not the fully-qualified name.
-        return logRecord.Attributes.Count(value => value.Key == "exception.stacktrace") == 1 &&
-               VerifyStringAttribute(logRecord, "exception.message", "Example exception for testing") &&
+        return logRecord.Attributes.SingleOrDefault(value => value.Key == "exception.stacktrace")?.Value is { ValueCase: AnyValue.ValueOneofCase.StringValue } stacktrace &&
+               stacktrace.StringValue.StartsWith("System.InvalidOperationException: Example exception for testing", StringComparison.Ordinal) &&
+               VerifyStringAttribute(logRecord, "exception.message", expectedMessage) &&
                VerifyStringAttribute(logRecord, "exception.type", "InvalidOperationException");
     }
 }

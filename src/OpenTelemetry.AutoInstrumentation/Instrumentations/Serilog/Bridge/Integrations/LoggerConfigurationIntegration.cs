@@ -6,6 +6,7 @@ using System.Reflection;
 using OpenTelemetry.AutoInstrumentation.CallTarget;
 using OpenTelemetry.AutoInstrumentation.DuckTyping;
 using OpenTelemetry.AutoInstrumentation.Logging;
+using OpenTelemetry.Logs;
 
 namespace OpenTelemetry.AutoInstrumentation.Instrumentations.Serilog.Bridge.Integrations;
 
@@ -35,11 +36,17 @@ public static class LoggerConfigurationIntegration
 
         try
         {
-            var loggerProviders = new List<ILoggerProviderCollection>();
-            WalkSinks(instance, depth: 0, loggerProviders);
-
+            // Serilog rejects a second CreateLogger call, so the first logger must keep its bridge sink enabled.
             var sinks = instance.DuckCast<ILoggerConfiguration>().LogEventSinks;
-            var sink = new OpenTelemetrySerilogSink { LoggerProviders = loggerProviders };
+            if (sinks.OfType<IDuckType>().Any(duckType => duckType.Instance is OpenTelemetrySerilogSink))
+            {
+                return CallTargetState.GetDefault();
+            }
+
+            var providerRoutes = new List<Func<int, bool>>();
+            WalkSinks(instance, depth: 0, _ => true, providerRoutes);
+
+            var sink = new OpenTelemetrySerilogSink { ProviderRoutes = providerRoutes };
             sinks.Add(sink.DuckImplement(sinks.GetType().GetGenericArguments()[0]));
         }
         catch (Exception e)
@@ -50,9 +57,10 @@ public static class LoggerConfigurationIntegration
         return CallTargetState.GetDefault();
     }
 
-    // Walks every field that holds a sink, so wrapper field names that differ per Serilog version do not matter.
+    // Walks every field that holds a sink, because wrapper field names differ per Serilog version.
     // A bridge sink found here was added by a sub-logger's CreateLogger call, which runs first, so it is disabled.
-    private static void WalkSinks(object node, int depth, List<ILoggerProviderCollection> loggerProviders)
+    // forwards tells whether an event of a level reaches the node. It is null when the walk cannot tell.
+    private static void WalkSinks(object node, int depth, Func<int, bool>? forwards, List<Func<int, bool>> providerRoutes)
     {
         if (node is IDuckType { Instance: OpenTelemetrySerilogSink bridgeSink })
         {
@@ -61,10 +69,37 @@ public static class LoggerConfigurationIntegration
         }
 
         var type = node.GetType();
-        if (type.FullName is "Serilog.Extensions.Logging.LoggerProviderCollectionSink")
+        if (forwards is { } forwardsToNode)
         {
-            loggerProviders.Add(node.DuckCast<ILoggerProviderCollectionSink>().Providers);
-            return;
+            forwards = null;
+            try
+            {
+                switch (type.FullName)
+                {
+                    case "Serilog.Extensions.Logging.LoggerProviderCollectionSink":
+                        var loggerProviders = node.DuckCast<ILoggerProviderCollectionSink>().Providers;
+                        providerRoutes.Add(level => forwardsToNode(level) && loggerProviders.Providers.OfType<OpenTelemetryLoggerProvider>().Any());
+                        return;
+                    case "Serilog.Core.Logger":
+                        var logger = node.DuckCast<ILogger>();
+                        forwards = level => forwardsToNode(level) && logger.IsEnabled(level);
+                        break;
+                    case "Serilog.Core.Sinks.RestrictedSink":
+                        var levelSwitch = node.DuckCast<IRestrictedSink>().LevelSwitch;
+                        forwards = level => forwardsToNode(level) && level >= levelSwitch.MinimumLevel;
+                        break;
+                    case "Serilog.LoggerConfiguration":
+                    case "Serilog.Core.Sinks.SafeAggregateSink":
+                    case "Serilog.Core.Sinks.SecondaryLoggerSink":
+                    case "Serilog.Core.Sinks.OptionalInterfaceForwardingSink":
+                        forwards = forwardsToNode;
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e, "Failed to read a route to the logger providers.");
+            }
         }
 
         // Bounds the walk when a sink graph has a cycle.
@@ -78,9 +113,12 @@ public static class LoggerConfigurationIntegration
             foreach (var field in declaringType.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
                 var value = field.GetValue(node);
+
+                // OptionalInterfaceForwardingSink (Serilog 4.1+) emits only to _sink. Its other field bypasses the level check.
+                var fieldForwards = type.FullName is "Serilog.Core.Sinks.OptionalInterfaceForwardingSink" && field.Name is not "_sink" ? null : forwards;
                 if (value is not null && IsSink(value.GetType()))
                 {
-                    WalkSinks(value, depth + 1, loggerProviders);
+                    WalkSinks(value, depth + 1, fieldForwards, providerRoutes);
                 }
                 else if (value is IEnumerable items && IsSink(GetElementType(field.FieldType)))
                 {
@@ -88,7 +126,7 @@ public static class LoggerConfigurationIntegration
                     {
                         if (item is not null)
                         {
-                            WalkSinks(item, depth + 1, loggerProviders);
+                            WalkSinks(item, depth + 1, fieldForwards, providerRoutes);
                         }
                     }
                 }
