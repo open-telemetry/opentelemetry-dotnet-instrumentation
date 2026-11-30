@@ -25,6 +25,10 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples
   through `ExportSelectedThreadSamples`.
+- Export NLog event properties, including `Logger.WithProperty` values, as
+  attributes when the NLog bridge is enabled. When
+  `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is `true`, the rendered
+  message takes precedence over a `RenderedMessage` property.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 

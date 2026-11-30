@@ -68,6 +68,16 @@ internal static class Program
 
         var ex = GetException();
         log.Error(ex, "Exception occurred");
+
+        LogInsideActiveScope(() => log.ForInfoEvent().Message("Message with an event property").Property("test_key", "test_value").Log());
+
+        var loggerWithProperty = log.WithProperty("test_logger_key", "test_logger_value");
+        loggerWithProperty.Info("Message from a logger with a property");
+        LogWithWrapperType(loggerWithProperty, "Message from a logger with a property via wrapperType overload");
+        loggerWithProperty.ForInfoEvent().Message("Message from a logger with the same event property").Property("test_logger_key", "test_value").Log();
+
+        log.ForInfoEvent().Message("{0} with an application property", "Formatted").Property("RenderedMessage", "Application property").Property("renderedmessage", "Application property").Log();
+        log.ForInfoEvent().Message("Plain with an application property").Property("RenderedMessage", "Application property").Log();
     }
 
     /// <summary>
