@@ -25,6 +25,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples
   through `ExportSelectedThreadSamples`.
+- Export a single `log4net.rendered_message` attribute when
+  `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is `true` and a log4net
+  property has the same name. The rendered message takes precedence.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 
