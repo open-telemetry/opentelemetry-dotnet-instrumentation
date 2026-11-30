@@ -31,7 +31,8 @@ following way:
   attributes, with indexes as their names
 - If formatted strings were used for logging, and
   `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is set, rendered message
-is added as `log4net.rendered_message` attribute
+  is added as `log4net.rendered_message` attribute. It replaces any log4net
+  property with the same name
 - `LoggerName` is set as an `InstrumentationScope.Name`
 - `Properties`, apart from builtin properties prefixed with `log4net:`, are
   added as attributes
