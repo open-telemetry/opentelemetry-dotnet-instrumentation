@@ -885,10 +885,7 @@ HRESULT STDMETHODCALLTYPE CorProfiler::Shutdown()
 {
     // CorProfiler holds no lock while the service closes admission, broadcasts cancellation, drains callbacks, and
     // joins its workers.
-    if (runtime_sampler_service_ != nullptr)
-    {
-        runtime_sampler_service_->Shutdown();
-    }
+    ShutdownContinuousProfiler();
 
     is_attached_.store(false);
 
@@ -1384,6 +1381,14 @@ continuous_profiler::RuntimeSamplerStateQueryResult CorProfiler::GetContinuousPr
     }
 
     return continuous_profiler::EncodeRuntimeSamplerState({}, actualState);
+}
+
+void CorProfiler::ShutdownContinuousProfiler() noexcept
+{
+    if (runtime_sampler_service_ != nullptr)
+    {
+        runtime_sampler_service_->Shutdown();
+    }
 }
 
 void CorProfiler::InitializeTraceMethods(WCHAR* id,

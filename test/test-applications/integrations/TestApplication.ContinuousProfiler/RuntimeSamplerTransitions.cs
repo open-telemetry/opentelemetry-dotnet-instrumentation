@@ -41,7 +41,24 @@ internal static class RuntimeSamplerTransitions
 
         Apply(ReenabledCpuSamplingIntervalMilliseconds, GetAllocationSamplesPerMinute(), "re-enabled");
         CaptureAfterReenable();
+
+#if NETFRAMEWORK
+        // This handler runs after auto-instrumentation's ProcessExit handler in this AppDomain.
+        AppDomain.CurrentDomain.ProcessExit += VerifyShutdownDuringProcessExit;
+#endif
     }
+
+#if NETFRAMEWORK
+    private static void VerifyShutdownDuringProcessExit(object? sender, EventArgs e)
+    {
+        const int shuttingDown = 9;
+        var result = ApplyConfiguration(ReenabledCpuSamplingIntervalMilliseconds, GetAllocationSamplesPerMinute(), out _);
+
+        Console.WriteLine(result == shuttingDown
+            ? "Runtime sampler rejected configuration during ProcessExit."
+            : $"Unexpected runtime sampler configuration result during ProcessExit: {result}.");
+    }
+#endif
 
     private static void VerifyInitialSeed()
     {
@@ -70,19 +87,7 @@ internal static class RuntimeSamplerTransitions
         uint maxAllocationSamplesPerMinute,
         string phase)
     {
-        var configuration = new RuntimeSamplerConfiguration
-        {
-            StructureSize = (uint)Marshal.SizeOf<RuntimeSamplerConfiguration>(),
-            CpuSamplingIntervalMilliseconds = cpuSamplingIntervalMilliseconds,
-            SelectiveThreadSamplingIntervalMilliseconds = 0,
-            MaxAllocationSamplesPerMinute = maxAllocationSamplesPerMinute,
-        };
-        var state = new RuntimeSamplerState
-        {
-            StructureSize = (uint)Marshal.SizeOf<RuntimeSamplerState>(),
-        };
-
-        var result = RuntimeSamplerNative.Apply(ref configuration, (uint)RuntimeSamplerAuthority.ControlPlane, ref state);
+        var result = ApplyConfiguration(cpuSamplingIntervalMilliseconds, maxAllocationSamplesPerMinute, out var state);
         if (result != Applied ||
             state.Authority != (uint)RuntimeSamplerAuthority.ControlPlane ||
             state.CommittedConfiguration.CpuSamplingIntervalMilliseconds != cpuSamplingIntervalMilliseconds ||
@@ -93,6 +98,26 @@ internal static class RuntimeSamplerTransitions
         }
 
         Console.WriteLine($"Runtime sampler transition applied: {phase}.");
+    }
+
+    private static int ApplyConfiguration(
+        uint cpuSamplingIntervalMilliseconds,
+        uint maxAllocationSamplesPerMinute,
+        out RuntimeSamplerState state)
+    {
+        var configuration = new RuntimeSamplerConfiguration
+        {
+            StructureSize = (uint)Marshal.SizeOf<RuntimeSamplerConfiguration>(),
+            CpuSamplingIntervalMilliseconds = cpuSamplingIntervalMilliseconds,
+            SelectiveThreadSamplingIntervalMilliseconds = 0,
+            MaxAllocationSamplesPerMinute = maxAllocationSamplesPerMinute,
+        };
+        state = new RuntimeSamplerState
+        {
+            StructureSize = (uint)Marshal.SizeOf<RuntimeSamplerState>(),
+        };
+
+        return RuntimeSamplerNative.Apply(ref configuration, (uint)RuntimeSamplerAuthority.ControlPlane, ref state);
     }
 
     private static void VerifyInvalidControlPlaneUpdatePreservesState()

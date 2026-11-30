@@ -164,9 +164,13 @@ public class ContinuousProfilerTests : TestHelper
         // checks the committed disabled state and throws if any transition or invalid-update check fails.
         // Consume profiles while the application runs so allocation batches cannot fill the collector's bounded
         // queue and block the exporter before it reads the re-enabled CPU samples.
-        await Task.WhenAll(
-            Task.Run(() => RunTestApplication()),
-            Task.Run(() => collector.AssertExpectations()));
+        var application = Task.Run(() => RunTestApplication());
+        await Task.WhenAll(application, Task.Run(() => collector.AssertExpectations()));
+
+#if NETFRAMEWORK
+        var (standardOutput, _, _) = await application.ConfigureAwait(true);
+        Assert.Contains("Runtime sampler rejected configuration during ProcessExit.", standardOutput, StringComparison.Ordinal);
+#endif
     }
 
     private static bool ExpectCollected(ICollection<ExportProfilesServiceRequest> c)
