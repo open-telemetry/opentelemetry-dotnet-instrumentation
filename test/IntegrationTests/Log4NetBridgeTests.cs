@@ -31,7 +31,8 @@ public class Log4NetBridgeTests : TestHelper
             VerifyTraceContext(logRecord) &&
             logRecord is { SeverityText: "INFO", SeverityNumber: SeverityNumber.Info } &&
             VerifyAttributes(logRecord) &&
-            logRecord.Attributes.Count == 4,
+            VerifyRenderedMessageAttribute(logRecord, "Application property") &&
+            logRecord.Attributes.Count == 5,
             "Expected Info record.");
 
         // Logged with exception
@@ -40,7 +41,8 @@ public class Log4NetBridgeTests : TestHelper
             VerifyBody(logRecord, "Exception occurred") &&
             logRecord is { SeverityText: "ERROR", SeverityNumber: SeverityNumber.Error } &&
             VerifyExceptionAttributes(logRecord) &&
-            logRecord.Attributes.Count == 4,
+            VerifyRenderedMessageAttribute(logRecord, "Application property") &&
+            logRecord.Attributes.Count == 5,
             "Expected Error record.");
 
         EnableBytecodeInstrumentation();
@@ -53,6 +55,44 @@ public class Log4NetBridgeTests : TestHelper
         });
 
         AssertStandardOutputExpectations(standardOutput);
+
+        collector.AssertExpectations();
+    }
+
+    [Theory]
+    [Trait("Category", "EndToEnd")]
+    [MemberData(nameof(LibraryVersion.log4net), MemberType = typeof(LibraryVersion))]
+    public void SubmitLogs_ThroughLog4NetBridgeWithRenderedMessage_WhenFormattedMessageIsIncluded(string packageVersion)
+    {
+        using var collector = new MockLogsCollector(Output);
+        SetExporter(collector);
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "{0}, {1} at {2:t}!") &&
+            VerifyAttributes(logRecord) &&
+            VerifyRenderedMessageAttribute(logRecord, "Hello, world at") &&
+            logRecord.Attributes.Count == 5,
+            "Expected Info record with the rendered message replacing the application property.");
+
+        // A call without a format has no rendered message, so the application property stays.
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred") &&
+            VerifyExceptionAttributes(logRecord) &&
+            VerifyRenderedMessageAttribute(logRecord, "Application property") &&
+            logRecord.Attributes.Count == 5,
+            "Expected Error record with the application property.");
+
+        EnableBytecodeInstrumentation();
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE", "true");
+
+        RunTestApplication(new()
+        {
+            PackageVersion = packageVersion,
+            Arguments = "--api log4net"
+        });
 
         collector.AssertExpectations();
     }
@@ -160,6 +200,12 @@ public class Log4NetBridgeTests : TestHelper
                secondArgAttribute?.Value.StringValue == "world" &&
                logRecord.Attributes.Count(value => value.Key == "2") == 1 &&
                customAttribute?.Value.StringValue == "test_value";
+    }
+
+    private static bool VerifyRenderedMessageAttribute(LogRecord logRecord, string expectedValuePrefix)
+    {
+        return logRecord.Attributes.Count(value => value.Key == "log4net.rendered_message") == 1 &&
+               logRecord.Attributes.Single(value => value.Key == "log4net.rendered_message").Value.StringValue.StartsWith(expectedValuePrefix, StringComparison.Ordinal);
     }
 
     private static bool VerifyTraceContext(LogRecord logRecord)
