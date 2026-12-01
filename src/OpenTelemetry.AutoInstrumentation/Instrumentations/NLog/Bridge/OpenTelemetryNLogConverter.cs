@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using OpenTelemetry.AutoInstrumentation.DuckTyping;
 using OpenTelemetry.AutoInstrumentation.Instrumentations.NLog.TraceContextInjection;
@@ -105,7 +106,7 @@ internal class OpenTelemetryNLogConverter
             loggingEvent.Level.Name,
             mappedLogLevel,
             loggingEvent.Exception,
-            GetProperties(loggingEvent, loggerProperties, formattedMessage is not null),
+            GetProperties(loggingEvent, loggerProperties, parameters?.Length ?? 0, formattedMessage is not null),
             Activity.Current,
             parameters,
             formattedMessage);
@@ -125,7 +126,7 @@ internal class OpenTelemetryNLogConverter
         };
     }
 
-    private static List<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent, object? loggerProperties, bool skipRenderedMessage)
+    private static List<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent, object? loggerProperties, int argumentCount, bool skipRenderedMessage)
     {
         var result = new List<KeyValuePair<string, object?>>();
 
@@ -136,7 +137,7 @@ internal class OpenTelemetryNLogConverter
             {
                 foreach (var property in properties)
                 {
-                    if (property.Key is string key && !EvaluateFilterCondition(key, skipRenderedMessage))
+                    if (property.Key is string key && !EvaluateFilterCondition(key, argumentCount, skipRenderedMessage))
                     {
                         result.Add(new KeyValuePair<string, object?>(key, property.Value));
                     }
@@ -147,7 +148,7 @@ internal class OpenTelemetryNLogConverter
                 {
                     foreach (var property in contextProperties)
                     {
-                        if (!properties.ContainsKey(property.Key) && !EvaluateFilterCondition(property.Key, skipRenderedMessage))
+                        if (!properties.ContainsKey(property.Key) && !EvaluateFilterCondition(property.Key, argumentCount, skipRenderedMessage))
                         {
                             result.Add(property);
                         }
@@ -163,14 +164,18 @@ internal class OpenTelemetryNLogConverter
         return result.Count > 0 ? result : null;
     }
 
-    private static bool EvaluateFilterCondition(string key, bool skipRenderedMessage)
+    private static bool EvaluateFilterCondition(string key, int argumentCount, bool skipRenderedMessage)
     {
         return key.StartsWith("NLog.", StringComparison.Ordinal) ||
                key.StartsWith("nlog:", StringComparison.Ordinal) ||
                key == LogsTraceContextInjectionConstants.SpanIdPropertyName ||
                key == LogsTraceContextInjectionConstants.TraceIdPropertyName ||
                key == LogsTraceContextInjectionConstants.TraceFlagsPropertyName ||
-               (skipRenderedMessage && key == "RenderedMessage");
+               (skipRenderedMessage && key == "RenderedMessage") ||
+               // Arguments are added as attributes with their index as the key.
+               (int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
+                index < argumentCount &&
+                key == index.ToString(CultureInfo.InvariantCulture));
     }
 
     private static Func<string?, object?>? CreateGetLoggerDelegate(LoggerProvider loggerProvider)

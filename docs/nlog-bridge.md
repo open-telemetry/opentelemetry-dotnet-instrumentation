@@ -24,6 +24,8 @@ a following way:
 - `LoggerName` is set as an `InstrumentationScope.Name`
 - Event properties, including `Logger.WithProperty` values, apart from builtin
   properties prefixed with `nlog:`, `NLog.`, are added as attributes
+- If the event has format arguments, they are added as attributes, with indexes
+  as their names. They replace any NLog property with the same name
 - If formatted strings were used for logging, and
   `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is set, rendered message
   is added as `RenderedMessage` attribute. It replaces any NLog property with

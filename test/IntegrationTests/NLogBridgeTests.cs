@@ -83,6 +83,24 @@ public class NLogBridgeTests : TestHelper
 
         collector.Expect(
             logRecord =>
+            VerifyBody(logRecord, "Message from a custom logger with a property") &&
+            VerifyStringAttribute(logRecord, "test_logger_key", "test_logger_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the custom logger property.");
+
+        // The argument replaces only the property with the same key
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "{0} {1} with numeric properties") &&
+            VerifyStringAttribute(logRecord, "0", "Formatted") &&
+            VerifyStringAttribute(logRecord, "1", "Formatted") &&
+            VerifyStringAttribute(logRecord, "00", "Application property") &&
+            VerifyStringAttribute(logRecord, "2", "Application property") &&
+            logRecord.Attributes.Count == 4,
+            "Expected record with the argument replacing the application property.");
+
+        collector.Expect(
+            logRecord =>
             VerifyBody(logRecord, "{0} with an application property") &&
             VerifyStringAttribute(logRecord, "RenderedMessage", "Application property") &&
             logRecord.Attributes.Count == 3,
