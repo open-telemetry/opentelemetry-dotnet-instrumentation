@@ -258,6 +258,7 @@ public:
         continuous_profiler::RuntimeSamplerState*               actualState);
     continuous_profiler::RuntimeSamplerStateQueryResult GetContinuousProfilerState(
         continuous_profiler::RuntimeSamplerState* actualState) const;
+    void ShutdownContinuousProfiler() noexcept;
 
     //
     // IL Rewriting methods
