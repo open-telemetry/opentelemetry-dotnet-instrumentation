@@ -36,6 +36,6 @@ partial class Build
             var envVars = EnvironmentInfo.Variables.ToDictionary(x => x.Key, x => x.Value);
             envVars["OTEL_DOTNET_AUTO_LOG_DIRECTORY"] = ProfilerTestLogs;
 
-            testExe(string.Empty, workingDirectory: workingDirectory, environmentVariables: envVars);
+            testExe("--gtest_output=xml", workingDirectory: workingDirectory, environmentVariables: envVars);
         });
 }

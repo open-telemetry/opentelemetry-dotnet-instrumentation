@@ -339,7 +339,7 @@ jobs:
         set -e
         docker build -t mybuildimage -f "./docker/${BASE_IMAGE}.dockerfile" .
         docker run -e HOME=/tmp -e "OS_TYPE=${OS_TYPE}" --user "$(id -u):$(id -g)" --rm --mount type=bind,source="${GITHUB_WORKSPACE}",target=/project mybuildimage \
-          /bin/sh -c 'git config --global --add safe.directory /project && ./build.sh ManagedTests --containers none'
+          /bin/sh -c 'git config --global --add safe.directory /project && ./build.sh --skip NativeTests --target TestWorkflow --containers none'
 
     - name: Upload test logs
       if: always()
