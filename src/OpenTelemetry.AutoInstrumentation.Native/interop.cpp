@@ -178,6 +178,16 @@ EXTERN_C INT32 STDAPICALLTYPE GetContinuousProfilerState(continuous_profiler::Ru
     }
 }
 
+#ifdef _WIN32
+EXTERN_C VOID STDAPICALLTYPE ShutdownContinuousProfiler()
+{
+    if (trace::profiler != nullptr)
+    {
+        trace::profiler->ShutdownContinuousProfiler();
+    }
+}
+#endif
+
 EXTERN_C VOID STDAPICALLTYPE InitializeTraceMethods(WCHAR* id,
                                                     WCHAR* integration_assembly_name_ptr,
                                                     WCHAR* integration_type_name_ptr,
