@@ -31,10 +31,10 @@ function DownloadClangTool {
     fi
 
     CLANG_TOOLS_REPO=cpp-linter/clang-tools-static-binaries
-    CLANG_TOOLS_VERSION=23.1.6
+    # renovate: datasource=github-releases
+    CLANG_TOOLS_RELEASE=llvm-23.1.6
+    CLANG_TOOLS_VERSION=${CLANG_TOOLS_RELEASE#llvm-}
     CLANG_TOOLS_MAJOR=${CLANG_TOOLS_VERSION%%.*}
-    # The source commit is recorded in the pinned release's build provenance.
-    CLANG_TOOLS_BUILD_COMMIT=6ac579e2048c5fb8503bee9f0609367167fe6d1f
     case "$OS_TYPE" in
         "linux-glibc")
             # The static binary runs in the Ubuntu 18.04 build image.
@@ -55,15 +55,17 @@ function DownloadClangTool {
     cd "$SCRIPT_DIR/.."
     ARTIFACT_DIR=bin/artifacts
     mkdir -p "$ARTIFACT_DIR"
-    TOOL_FILE=$(mktemp "$ARTIFACT_DIR/clang-tool.XXXXXX")
-    trap 'rm -f -- "$TOOL_FILE"' EXIT
+    ASSET_NAME="$1-${CLANG_TOOLS_MAJOR}_$ASSET_PLATFORM"
+    DOWNLOAD_DIR=$(mktemp -d "$ARTIFACT_DIR/clang-tool.XXXXXX")
+    TOOL_FILE="$DOWNLOAD_DIR/$ASSET_NAME"
+    trap 'rm -f -- "$TOOL_FILE"; rmdir -- "$DOWNLOAD_DIR"' EXIT
 
     curl --fail --location --retry 5 --output "$TOOL_FILE" \
-        "https://github.com/$CLANG_TOOLS_REPO/releases/download/llvm-$CLANG_TOOLS_VERSION/$1-${CLANG_TOOLS_MAJOR}_$ASSET_PLATFORM"
+        "https://github.com/$CLANG_TOOLS_REPO/releases/download/$CLANG_TOOLS_RELEASE/$ASSET_NAME"
+    gh release verify-asset "$CLANG_TOOLS_RELEASE" "$TOOL_FILE" --repo "$CLANG_TOOLS_REPO"
     gh attestation verify "$TOOL_FILE" \
         --repo "$CLANG_TOOLS_REPO" \
-        --signer-workflow "$CLANG_TOOLS_REPO/.github/workflows/build.yml" \
-        --source-digest "$CLANG_TOOLS_BUILD_COMMIT"
+        --signer-workflow "$CLANG_TOOLS_REPO/.github/workflows/build.yml"
 
     chmod +x "$TOOL_FILE"
     mv -f -- "$TOOL_FILE" "$ARTIFACT_DIR/$FILENAME"
