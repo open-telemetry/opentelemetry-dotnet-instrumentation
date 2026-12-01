@@ -1734,7 +1734,7 @@ bool ContinuousProfiler::StartThreadSampling() noexcept
         std::promise<HRESULT> initializationResult;
         auto                  initialized = initializationResult.get_future();
         thread_sampling_thread_           = std::make_unique<std::thread>(SamplingThreadMain, this, GetShutdownToken(),
-                                                                std::move(initializationResult));
+                                                                          std::move(initializationResult));
 
         const auto result = initialized.get();
         if (FAILED(result))

@@ -17,7 +17,7 @@
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client.Web" Version="2.85.0" />
-    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <PackageVersion Include="log4net" Version="3.6.0" />
     <PackageVersion Include="MassTransit" Version="8.5.12" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
@@ -52,9 +52,9 @@
     <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.26.400" />
     <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
     <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    <PackageVersion Include="Quartz" Version="4.8.1" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.11" />
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.11" />
+    <PackageVersion Include="Quartz" Version="4.9.0" />
+    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.12" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.12" />
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageVersion Include="SharpCompress" Version="0.50.12" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
