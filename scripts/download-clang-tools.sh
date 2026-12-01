@@ -30,20 +30,21 @@ function DownloadClangTool {
         FILENAME=$1
     fi
 
-    # Pinned wheels from https://pypi.org/project/clang-format/23.1.5/#files.
+    CLANG_TOOLS_REPO=cpp-linter/clang-tools-static-binaries
+    CLANG_TOOLS_VERSION=23.1.6
+    CLANG_TOOLS_MAJOR=${CLANG_TOOLS_VERSION%%.*}
+    # The source commit is recorded in the pinned release's build provenance.
+    CLANG_TOOLS_BUILD_COMMIT=6ac579e2048c5fb8503bee9f0609367167fe6d1f
     case "$OS_TYPE" in
         "linux-glibc")
-            # The manylinux_2_27 wheel supports the Ubuntu 18.04 build image's glibc.
-            WHEEL_URL=https://files.pythonhosted.org/packages/0e/cc/06adcfb7dfaea4d2c1929202021d4afcdc26915dc75fc0c72d63855da553/clang_format-23.1.5-py2.py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-            WHEEL_SHA256=d97ce49911ba8c89ef3f3c0735a9c7818e4780ab4812c67d1c5fcd829d16ae52
+            # The static binary runs in the Ubuntu 18.04 build image.
+            ASSET_PLATFORM=linux-amd64
             ;;
         "macos")
-            WHEEL_URL=https://files.pythonhosted.org/packages/0a/a9/3a17b3eac861ae4d67dd1bed59672028ac66007da056691553ab6cfa1be5/clang_format-23.1.5-py2.py3-none-macosx_11_0_arm64.whl
-            WHEEL_SHA256=3fb740335d939dd02252cd5075050fc8858466b16cf9c1efa2f52da3baa816a7
+            ASSET_PLATFORM=macos-arm64
             ;;
         "windows")
-            WHEEL_URL=https://files.pythonhosted.org/packages/7b/67/b91fb3483ca5cdb468fa5e72d836736de5ec29154cc3f58718de6192bc12/clang_format-23.1.5-py2.py3-none-win_amd64.whl
-            WHEEL_SHA256=18a4a1a698dd52ed4e288c97d99e93910f8f9d0128b266f65021ecf39c85d034
+            ASSET_PLATFORM=windows-amd64.exe
             ;;
         *)
             echo "Set the operating system type using the OS_TYPE environment variable. Supported values: linux-glibc, macos, windows." >&2
@@ -54,19 +55,16 @@ function DownloadClangTool {
     cd "$SCRIPT_DIR/.."
     ARTIFACT_DIR=bin/artifacts
     mkdir -p "$ARTIFACT_DIR"
-    DOWNLOAD_DIR=$(mktemp -d "$ARTIFACT_DIR/clang-format.XXXXXX")
-    WHEEL_FILE="$DOWNLOAD_DIR/clang-format.whl"
-    TOOL_FILE="$DOWNLOAD_DIR/$FILENAME"
-    trap 'rm -f -- "$WHEEL_FILE" "$TOOL_FILE"; rmdir -- "$DOWNLOAD_DIR"' EXIT
+    TOOL_FILE=$(mktemp "$ARTIFACT_DIR/clang-tool.XXXXXX")
+    trap 'rm -f -- "$TOOL_FILE"' EXIT
 
-    curl --fail --location --retry 5 --output "$WHEEL_FILE" "$WHEEL_URL"
-    ACTUAL_SHA256=$(openssl dgst -sha256 -r "$WHEEL_FILE")
-    if [ "${ACTUAL_SHA256%% *}" != "$WHEEL_SHA256" ]; then
-        echo "SHA-256 mismatch for $WHEEL_URL" >&2
-        exit 1
-    fi
+    curl --fail --location --retry 5 --output "$TOOL_FILE" \
+        "https://github.com/$CLANG_TOOLS_REPO/releases/download/llvm-$CLANG_TOOLS_VERSION/$1-${CLANG_TOOLS_MAJOR}_$ASSET_PLATFORM"
+    gh attestation verify "$TOOL_FILE" \
+        --repo "$CLANG_TOOLS_REPO" \
+        --signer-workflow "$CLANG_TOOLS_REPO/.github/workflows/build.yml" \
+        --source-digest "$CLANG_TOOLS_BUILD_COMMIT"
 
-    unzip -p "$WHEEL_FILE" "clang_format/data/bin/$FILENAME" > "$TOOL_FILE"
     chmod +x "$TOOL_FILE"
     mv -f -- "$TOOL_FILE" "$ARTIFACT_DIR/$FILENAME"
 }
