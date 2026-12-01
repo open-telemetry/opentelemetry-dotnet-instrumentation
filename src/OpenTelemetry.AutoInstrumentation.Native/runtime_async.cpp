@@ -85,7 +85,7 @@ bool ParseTaskLikeReturnShape(const TypeSignature& declared,
         isGenericInst    = true;
         isValueTypeShape = genericElementType == ELEMENT_TYPE_VALUETYPE;
         typeArg          = TypeSignature{declared.offset + static_cast<ULONG>(typeArgStart - start),
-                                static_cast<ULONG>(current - typeArgStart), declared.pbBase};
+                                         static_cast<ULONG>(current - typeArgStart), declared.pbBase};
         return true;
     }
 

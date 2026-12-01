@@ -115,9 +115,9 @@ TEST(StartupHookTest, GetStartupHookPathReturnsCorrectPath)
     ASSERT_EQ(startup_hook_path, otel_startup_hook_path);
 
     // Test for NuGet platform independent layout
-    profiler_path = (std::filesystem::path(home_path) / "net" / "runtimes" / "win-x64" /
-                     "OpenTelemetry.AutoInstrumentation.Native.dll")
-                        .wstring();
+    profiler_path     = (std::filesystem::path(home_path) / "net" / "runtimes" / "win-x64" /
+                         "OpenTelemetry.AutoInstrumentation.Native.dll")
+                            .wstring();
     startup_hook_path = GetStartupHookPath(profiler_path, EmptyWStr);
     ASSERT_EQ(startup_hook_path, otel_startup_hook_path);
 

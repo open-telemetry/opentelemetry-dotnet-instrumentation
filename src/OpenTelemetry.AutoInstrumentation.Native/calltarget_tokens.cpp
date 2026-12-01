@@ -470,8 +470,8 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
     }
 
     // New signature size
-    ULONG newSignatureSize = originalSignatureSize + returnSignatureTypeSize + (1 + exTypeRefSize) +
-                             callTargetReturnSizeForNewSignature + (1 + callTargetStateTypeRefSize);
+    ULONG newSignatureSize   = originalSignatureSize + returnSignatureTypeSize + (1 + exTypeRefSize) +
+                               callTargetReturnSizeForNewSignature + (1 + callTargetStateTypeRefSize);
     ULONG newSignatureOffset = 0;
 
     ULONG    oldLocalsBuffer;
@@ -756,9 +756,9 @@ mdTypeSpec CallTargetTokens::GetTargetReturnValueTypeRef(TypeSignature* returnAr
     if (callTargetReturnTypeRef == mdTypeRefNil)
     {
         mdTypeRef newCallTargetReturnTypeRef = mdTypeRefNil;
-        hr                                   = module_metadata->metadata_emit->DefineTypeRefByName(profilerAssemblyRef,
-                                                                                                   GetCallTargetReturnGenericType().data(),
-                                                                                                   &newCallTargetReturnTypeRef);
+        hr = module_metadata->metadata_emit->DefineTypeRefByName(profilerAssemblyRef,
+                                                                 GetCallTargetReturnGenericType().data(),
+                                                                 &newCallTargetReturnTypeRef);
         if (FAILED(hr))
         {
             Logger::Warn("Wrapper callTargetReturnTypeRef could not be defined.");
@@ -999,7 +999,7 @@ HRESULT CallTargetTokens::WriteCallTargetReturnGetReturnValue(void*      rewrite
     signature[offset++] = 0x00;
     signature[offset++] = ELEMENT_TYPE_VAR;
     signature[offset++] = 0x00;
-    hr                  = module_metadata->metadata_emit
+    hr = module_metadata->metadata_emit
              ->DefineMemberRef(callTargetReturnTypeSpec,
                                managed_profiler_calltarget_returntype_getreturnvalue_name.data(), signature,
                                signatureLength, &callTargetReturnGetValueMemberRef);
