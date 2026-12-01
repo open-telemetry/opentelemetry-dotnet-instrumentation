@@ -41,9 +41,8 @@ RuntimeSamplerApplyOutcome RuntimeSamplerService::ApplyConfiguration(const Runti
 {
     std::unique_lock<std::mutex> lock(configurationMutex_);
 
-    const auto outcome = [this](const RuntimeSamplerApplyResult result) {
-        return RuntimeSamplerApplyOutcome{result, {authority_, committedConfiguration_}};
-    };
+    const auto outcome = [this](const RuntimeSamplerApplyResult result)
+    { return RuntimeSamplerApplyOutcome{result, {authority_, committedConfiguration_}}; };
 
     if (shutdownStarted_)
     {
