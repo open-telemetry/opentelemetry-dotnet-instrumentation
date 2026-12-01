@@ -1287,7 +1287,7 @@ void CorProfiler::ConfigureContinuousProfiler(bool         threadSamplingEnabled
     // Compatibility adapter for the existing managed startup path. Runtime updates use the
     // dedicated apply entry point directly; this adapter always submits Seed authority.
     const continuous_profiler::RuntimeSamplerConfiguration
-                                             request{sizeof(continuous_profiler::RuntimeSamplerConfiguration),
+        request{sizeof(continuous_profiler::RuntimeSamplerConfiguration),
                 threadSamplingEnabled ? threadSamplingInterval : 0, selectedThreadsSamplingInterval,
                 allocationSamplingEnabled ? maxMemorySamplesPerMinute : 0};
     continuous_profiler::RuntimeSamplerState actualState{sizeof(continuous_profiler::RuntimeSamplerState)};
@@ -3806,7 +3806,8 @@ HRESULT CorProfiler::AddIISPreStartInitFlags(const ModuleID module_id, const mdT
 
     // Get a MemberRef for System.AppDomain.get_CurrentDomain()
     COR_SIGNATURE appdomain_get_current_domain_signature_start[] = {
-        IMAGE_CEE_CS_CALLCONV_DEFAULT, 0,
+        IMAGE_CEE_CS_CALLCONV_DEFAULT,
+        0,
         ELEMENT_TYPE_CLASS, // ret = System.AppDomain
         // insert compressed token for System.AppDomain TypeRef here
     };

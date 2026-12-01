@@ -57,8 +57,8 @@ TEST(ContinuousProfilerReaderMutexTest, DuplicatedHandlesShareOwnershipAndSurviv
 
 TEST(ContinuousProfilerReaderMutexTest, PredictableSessionMutexCannotBlockReader)
 {
-    const auto name = WStr("Local\\OpenTelemetry.AutoInstrumentation.ContinuousProfiler.Reader.") +
-                      std::to_wstring(::GetCurrentProcessId());
+    const auto  name = WStr("Local\\OpenTelemetry.AutoInstrumentation.ContinuousProfiler.Reader.") +
+                       std::to_wstring(::GetCurrentProcessId());
     MutexHandle squatter(::CreateMutexW(nullptr, FALSE, name.c_str()), &::CloseHandle);
     ASSERT_NE(nullptr, squatter.get());
     ASSERT_EQ(WAIT_OBJECT_0, ::WaitForSingleObject(squatter.get(), 0));
