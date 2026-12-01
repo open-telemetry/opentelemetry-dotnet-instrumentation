@@ -21,6 +21,7 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Fix a shutdown deadlock in the continuous profiler on .NET Framework.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples

@@ -18,6 +18,9 @@ jobs:
   check-native-format:
     name: ${{ matrix.step-name }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      attestations: read # for gh attestation verify
+      contents: read
 
     strategy:
       fail-fast: false
@@ -42,6 +45,8 @@ jobs:
 
     - name: Install Clang tools
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: ./scripts/download-clang-tools.sh
 
     - name: Format native code

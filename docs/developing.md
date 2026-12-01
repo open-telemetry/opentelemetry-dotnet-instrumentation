@@ -174,7 +174,7 @@ The C++ code formatting is based on the
 [.NET Runtime repository](https://github.com/dotnet/runtime)
 and [.NET JIT utils repository](https://github.com/dotnet/jitutils).
 
-Installing formatter (Bash):
+Install the formatter in Bash with `curl` and an authenticated GitHub CLI (`gh`).
 
 ```sh
 ./scripts/download-clang-tools.sh

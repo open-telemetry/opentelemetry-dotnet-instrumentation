@@ -285,9 +285,9 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesMappedAssembliesAtEveryGen
     const WSTRING                                           leaf_assembly_name   = WStr("Test.Leaf.Assembly");
     const WSTRING                                           middle_assembly_name = WStr("Test.Middle.Assembly");
     const WSTRING                                           outer_assembly_name  = WStr("Test.Outer.Assembly");
-    std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects            = {{leaf_assembly_name, {11, 1, 2, 3}},
-                                                                                    {middle_assembly_name, {12, 0, 0, 0}},
-                                                                                    {outer_assembly_name, {13, 0, 0, 0}}};
+    std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects = {{leaf_assembly_name, {11, 1, 2, 3}},
+                                                                         {middle_assembly_name, {12, 0, 0, 0}},
+                                                                         {outer_assembly_name, {13, 0, 0, 0}}};
     const auto                                              input_type_name =
         std::string("Test.Outer`2[[Test.Middle`1[[Test.Leaf, Test.Leaf.Assembly, Version=1.0.0.0]], "
                     "Test.Middle.Assembly],[Test.Unmapped, Test.Unmapped.Assembly]], Test.Outer.Assembly, "
@@ -347,8 +347,8 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesMixedBracketedAndUnbracket
 {
     const WSTRING                                           first_assembly_name = WStr("Test.First.Assembly");
     const WSTRING                                           outer_assembly_name = WStr("Test.Outer.Assembly");
-    std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects           = {{first_assembly_name, {11, 0, 0, 0}},
-                                                                                   {outer_assembly_name, {12, 0, 0, 0}}};
+    std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects = {{first_assembly_name, {11, 0, 0, 0}},
+                                                                         {outer_assembly_name, {12, 0, 0, 0}}};
     const auto                                              input_type_name =
         std::string("Test.Pair`2[[Test.First, Test.First.Assembly, Version=1.0.0.0],Test.Second], Test.Outer.Assembly");
     const auto expected_type_name =
@@ -370,9 +370,9 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesLowerNestedVersionAndPrese
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {11, 0, 0, 0}}};
     const auto  input_type_name    = std::string("Test.Pair`2[[Test.Lower, Test.Redirected.Assembly, Version=1.0.0.0],"
-                                                     "[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0]]");
+                                                 "[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0]]");
     const auto  expected_type_name = std::string("Test.Pair`2[[Test.Lower, Test.Redirected.Assembly, Version=11.0.0.0],"
-                                                  "[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0]]");
+                                                 "[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0]]");
     std::string rewritten_type_name;
     std::vector<WSTRING> rewritten_assembly_names;
 
@@ -388,7 +388,7 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesLowerNestedVersionWhenHigh
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {11, 0, 0, 0}}};
     const auto input_type_name    = std::string("Test.Pair`2[[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0],"
-                                                   "[Test.Lower, Test.Redirected.Assembly, Version=1.0.0.0]]");
+                                                "[Test.Lower, Test.Redirected.Assembly, Version=1.0.0.0]]");
     const auto expected_type_name = std::string("Test.Pair`2[[Test.Higher, Test.Redirected.Assembly, Version=12.0.0.0],"
                                                 "[Test.Lower, Test.Redirected.Assembly, Version=11.0.0.0]]");
     std::string          rewritten_type_name;
@@ -406,7 +406,7 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, PreservesRepeatedHigherVersions)
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {11, 0, 0, 0}}};
     const auto  input_type_name = std::string("Test.Pair`2[[Test.First, Test.Redirected.Assembly, Version=12.0.0.0],"
-                                               "[Test.Second, Test.Redirected.Assembly, Version=13.0.0.0]]");
+                                              "[Test.Second, Test.Redirected.Assembly, Version=13.0.0.0]]");
     std::string rewritten_type_name;
     std::vector<WSTRING> rewritten_assembly_names;
 
@@ -422,9 +422,9 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesEveryLowerRepeatedReferenc
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {3, 0, 0, 0}}};
     const auto  input_type_name    = std::string("Test.Pair`2[[Test.First, Test.Redirected.Assembly, Version=1.0.0.0],"
-                                                     "[Test.Second, Test.Redirected.Assembly, Version=2.0.0.0]]");
+                                                 "[Test.Second, Test.Redirected.Assembly, Version=2.0.0.0]]");
     const auto  expected_type_name = std::string("Test.Pair`2[[Test.First, Test.Redirected.Assembly, Version=3.0.0.0],"
-                                                  "[Test.Second, Test.Redirected.Assembly, Version=3.0.0.0]]");
+                                                 "[Test.Second, Test.Redirected.Assembly, Version=3.0.0.0]]");
     std::string rewritten_type_name;
     std::vector<WSTRING> rewritten_assembly_names;
 
@@ -590,9 +590,9 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, PreservesEqualShortVersionWhileRew
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {11, 0, 0, 0}}};
     const auto  input_type_name    = std::string("Test.Pair`2[[Test.Equal, Test.Redirected.Assembly, Version=11.0],"
-                                                     "[Test.Lower, Test.Redirected.Assembly, Version=9.0]]");
+                                                 "[Test.Lower, Test.Redirected.Assembly, Version=9.0]]");
     const auto  expected_type_name = std::string("Test.Pair`2[[Test.Equal, Test.Redirected.Assembly, Version=11.0],"
-                                                  "[Test.Lower, Test.Redirected.Assembly, Version=11.0.0.0]]");
+                                                 "[Test.Lower, Test.Redirected.Assembly, Version=11.0.0.0]]");
     std::string rewritten_type_name;
     std::vector<WSTRING> rewritten_assembly_names;
 
@@ -655,9 +655,9 @@ TEST(TypeNameAssemblyRedirectionRewriterTest, RewritesLowerAndPreservesHigherVer
     const WSTRING                                           assembly_name = WStr("Test.Redirected.Assembly");
     std::unordered_map<WSTRING, AssemblyVersionRedirection> redirects     = {{assembly_name, {1, 5, 0, 0}}};
     const auto  input_type_name    = std::string("Test.Pair`2[[Test.Lower, Test.Redirected.Assembly, Version=1.0.0.0],"
-                                                     "[Test.Higher, Test.Redirected.Assembly, Version=2.0.0.0]]");
+                                                 "[Test.Higher, Test.Redirected.Assembly, Version=2.0.0.0]]");
     const auto  expected_type_name = std::string("Test.Pair`2[[Test.Lower, Test.Redirected.Assembly, Version=1.5.0.0],"
-                                                  "[Test.Higher, Test.Redirected.Assembly, Version=2.0.0.0]]");
+                                                 "[Test.Higher, Test.Redirected.Assembly, Version=2.0.0.0]]");
     std::string rewritten_type_name;
     std::vector<WSTRING> rewritten_assembly_names;
 

@@ -240,7 +240,7 @@ protected:
         std::vector<unsigned char> bytes(200 * 1024);
         const auto                 count =
             cpu ? ContinuousProfilerReadThreadSamplesV2(static_cast<int32_t>(bytes.size()), bytes.data(), &cpuInterval_)
-                                : SelectiveSamplerReadThreadSamples(static_cast<int32_t>(bytes.size()), bytes.data());
+                : SelectiveSamplerReadThreadSamples(static_cast<int32_t>(bytes.size()), bytes.data());
         bytes.resize(count);
         return bytes;
     }
