@@ -9,7 +9,7 @@
          The advisory was fixed in 10.0.13; use the current .NET servicing version.
          https://github.com/advisories/GHSA-846f-f764-76mx -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
-    <PackageVersion Include="Valleysoft.DockerfileModel" Version="4.0.0" />
+    <PackageVersion Include="Valleysoft.DockerfileModel" Version="5.0.0" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 </Project>
