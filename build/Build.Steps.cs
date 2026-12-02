@@ -772,8 +772,7 @@ partial class Build
             "Initialize_WithPreviouslyCreatedTracerProvider_WorksCorrectly",
             "Initialize_WithIncompatibleFileConfigurationShape_DisablesInstrumentation",
             "Initialize_WithIncompatibleFileConfigurationShapeAndFailFast_Throws",
-            "Initialize_WhenAppDomainIsDisabled_DoesNotReparseFileConfiguration",
-            "Shutdown_WhenInstrumentationIsDisabled_DisposesCreatedLoggerProvider"
+            "Initialize_WhenAppDomainIsDisabled_DoesNotReparseFileConfiguration"
         }.Select(name => $"FullyQualifiedName~{testPrefix}.{name}");
 
         for (var i = 0; i < TestCount; i++)

@@ -288,9 +288,11 @@ isolated ALC and:
 When managed initialization is disabled by a file-based configuration failure,
 that state is stored in AppDomain data so the startup hook and managed
 instrumentation loaded in different ALCs observe the same failure. In
-startup-hook-only mode, the startup hook reverts the isolation, removes the
-OpenTelemetry bootstrapper from `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES`, and
-preserves any other hosting startup registrations.
+startup-hook-only mode with isolation enabled, the startup hook reverts the
+isolation, removes the OpenTelemetry bootstrapper from
+`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES`, and preserves any other hosting startup
+registrations. Child processes that inherit the application's environment
+receive the filtered list.
 
 If setup fails, the isolation is reverted and the runtime falls back to
 executing the application normally (unless fail-fast mode is enabled via

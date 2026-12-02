@@ -18,7 +18,7 @@ using TestApplication.Shared;
 //      3.2. With the provided exit code within range [1,99], or
 //      3.3. With 0 if application is running in Default ALC or 999 otherwise
 
-Console.WriteLine("[FIRST_EXECUTION]");
+Console.WriteLine("[TEST_APPLICATION_ENTRYPOINT]");
 
 var exit = ArgumentHelper.GetArgument(args, "--exit-code", string.Empty);
 var shouldThrow = ArgumentHelper.HasArgument(args, "--throw");

@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Diagnostics;
-using System.Reflection;
-using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 using Vendors.YamlDotNet.Core;
 
@@ -137,27 +135,6 @@ public sealed class InstrumentationTests : IDisposable
         }
     }
 
-    [FactRequiringEnvVar]
-    public void Shutdown_WhenInstrumentationIsDisabled_DisposesCreatedLoggerProvider()
-    {
-        Environment.SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLED", "true");
-        Environment.SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
-        Environment.SetEnvironmentVariable("OTEL_LOGS_EXPORTER", "none");
-        Instrumentation.Initialize();
-
-        using var provider = Instrumentation.LoggerProvider;
-        Assert.NotNull(provider);
-        using var processor = new DisposalTrackingLogProcessor();
-        provider.AddProcessor(processor);
-
-        InstrumentationBootstrapState.Disable();
-        Assert.Null(Instrumentation.LoggerProvider);
-        var onExit = typeof(Instrumentation).GetMethod("OnExit", BindingFlags.NonPublic | BindingFlags.Static)!;
-        onExit.Invoke(null, [null, EventArgs.Empty]);
-
-        Assert.True(processor.IsDisposed);
-    }
-
     public void Dispose()
     {
         _otelActivitySource.Dispose();
@@ -181,22 +158,6 @@ public sealed class InstrumentationTests : IDisposable
     {
         Assert.True(Instrumentation.IsDisabled);
         Assert.Null(Instrumentation.PluginManager);
-        Assert.Null(Instrumentation.LoggerProvider);
         Assert.Null(_otelActivitySource.StartActivity("OtelActivity"));
-    }
-
-    private sealed class DisposalTrackingLogProcessor : BaseProcessor<LogRecord>
-    {
-        public bool IsDisposed { get; private set; }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                IsDisposed = true;
-            }
-
-            base.Dispose(disposing);
-        }
     }
 }

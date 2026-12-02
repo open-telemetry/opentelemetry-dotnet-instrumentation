@@ -83,7 +83,7 @@ public class LogTests : TestHelper
     [InlineData(false)]
     [InlineData(true)]
     [Trait("Category", "EndToEnd")]
-    public void MalformedFileConfigurationDoesNotCrashHostingStartup(bool enableClrProfiler)
+    public void InvalidFileConfigurationDoesNotCrashHostingStartup(bool enableClrProfiler)
     {
         const string bootstrapper = "OpenTelemetry.AutoInstrumentation.AspNetCoreBootstrapper";
         const string applicationAssembly = "TestApplication.Logs";

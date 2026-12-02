@@ -76,8 +76,11 @@ internal sealed class IsolatedSetup(AssemblyLoadContext isolatedContext, Assembl
             }
         }
 
+        // A failed YAML load explicitly disables instrumentation in this AppDomain.
+        // The default load context may be unable to resolve the agent's bootstrapper after rollback.
         if (InstrumentationBootstrapState.IsDisabled)
         {
+            Logger.Information("Reverted startup-hook isolation after a file-based configuration failure.");
             try
             {
                 RemoveAspNetCoreBootstrapper();
@@ -110,8 +113,6 @@ internal sealed class IsolatedSetup(AssemblyLoadContext isolatedContext, Assembl
             return;
         }
 
-        // The default load context may not be able to resolve the bootstrapper
-        // after isolation is reverted.
         var assemblies = configuredAssemblies.Split(';', StringSplitOptions.RemoveEmptyEntries);
         var remainingAssemblies = assemblies.Where(static name => !IsBootstrapperAssembly(name)).ToArray();
         if (remainingAssemblies.Length != assemblies.Length)

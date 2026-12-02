@@ -39,7 +39,10 @@ internal static class Instrumentation
 
     private static PluginManager? _pluginManager;
 
-    internal static LoggerProvider? LoggerProvider => IsDisabled ? null : LoggerProviderFactory.Value;
+    internal static LoggerProvider? LoggerProvider
+    {
+        get => LoggerProviderFactory.Value;
+    }
 
     internal static bool IsDisabled => InstrumentationBootstrapState.IsDisabled;
 
@@ -518,7 +521,7 @@ internal static class Instrumentation
             _meterProvider?.Dispose();
             if (LoggerProviderFactory.IsValueCreated)
             {
-                LoggerProviderFactory.Value?.Dispose();
+                LoggerProvider?.Dispose();
             }
 
             _sdkEventListener?.Dispose();

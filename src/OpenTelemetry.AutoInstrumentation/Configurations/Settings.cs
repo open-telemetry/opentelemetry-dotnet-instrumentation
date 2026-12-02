@@ -12,14 +12,17 @@ namespace OpenTelemetry.AutoInstrumentation.Configurations;
 /// </summary>
 internal abstract class Settings
 {
+    private static readonly Lazy<string> YamlConfigurationPath = new(() =>
+        Environment.GetEnvironmentVariable(ConfigurationKeys.FileBasedConfiguration.FileName) is { Length: > 0 } configFile
+            ? configFile
+            : "config.yaml");
+
     private static readonly Lazy<YamlConfiguration> YamlConfiguration = new(ReadYamlConfiguration);
     private static readonly IOtelLogger Logger = OtelLogging.GetLogger();
 
     internal static bool IsFileConfigurationEnabled { get; } = Environment.GetEnvironmentVariable(ConfigurationKeys.FileBasedConfiguration.Enabled) == "true";
 
-    internal static string FileConfigurationPath { get; } = Environment.GetEnvironmentVariable(ConfigurationKeys.FileBasedConfiguration.FileName) is { Length: > 0 } configFile
-        ? configFile
-        : "config.yaml";
+    internal static string FileConfigurationPath => YamlConfigurationPath.Value;
 
     public static T FromDefaultSources<T>(bool failFast)
         where T : Settings, new()

@@ -20,12 +20,12 @@ You can also specify the configuration file path (default: `config.yaml`):
 OTEL_CONFIG_FILE=/path/to/config.yaml
 ```
 
-If the configured YAML path is reported as missing, an error is logged and an
-empty file-based configuration is used. If the file is found but contains
-invalid YAML or cannot be deserialized, automatic instrumentation is disabled
-and the application continues. Set
+If the configured file cannot be found, an error is logged and an empty
+file-based configuration is used. If reading or deserializing the file throws,
+automatic instrumentation is disabled and the application continues. Set
 `OTEL_DOTNET_AUTO_FAIL_FAST_ENABLED=true` in the environment to fail application
-startup instead; `fail_fast` in an invalid file cannot be read.
+startup when this happens. The `fail_fast` setting is available after the file
+has been deserialized.
 
 In your config file you can use environment variables in the format `${ENVIRONMENT_VARIABLE}`
 instead of a fixed value.
