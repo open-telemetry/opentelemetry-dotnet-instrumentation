@@ -981,6 +981,17 @@ internal static partial class InstrumentationDefinitions
         }
         {
             uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.StackExchangeRedis))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("StackExchange.Redis"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("StackExchange.Redis.ConnectionMultiplexer"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("ConnectImplAsync"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Threading.Tasks.Task`1[StackExchange.Redis.ConnectionMultiplexer]", "StackExchange.Redis.ConfigurationOptions", "System.IO.TextWriter", "System.Nullable`1[StackExchange.Redis.ServerType]", "StackExchange.Redis.Availability.CircuitBreaker", "System.Boolean", "StackExchange.Redis.EndPointCollection", "System.Boolean"), 8, 3, 0, 0, 3, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.StackExchangeRedis.StackExchangeRedisIntegrationAsync"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
             if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.WcfClient))
             {
                 categories |= 1u;
