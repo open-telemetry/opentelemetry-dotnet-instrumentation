@@ -366,7 +366,7 @@ public static partial class LibraryVersion
                 "4.0.0",
 #endif
 #if NET11_0 || NET10_0
-                "4.9.1",
+                "4.9.2",
 #endif
 #endif
             ];
