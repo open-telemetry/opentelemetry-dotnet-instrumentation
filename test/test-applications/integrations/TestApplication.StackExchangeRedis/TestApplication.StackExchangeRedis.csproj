@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" VersionOverride="$(LibraryVersion)" Condition=" '$(LibraryVersion)' != '' or '$(TargetFramework)' != 'net462' " />
+    <!-- StackExchange.Redis 2.x is the last major supported on .NET Framework. Renovate enforces the cap in .github/renovate.json5. -->
     <PackageReference Include="StackExchange.Redis" VersionOverride="2.13.23" Condition=" '$(LibraryVersion)' == '' and '$(TargetFramework)' == 'net462' "/>
   </ItemGroup>
 

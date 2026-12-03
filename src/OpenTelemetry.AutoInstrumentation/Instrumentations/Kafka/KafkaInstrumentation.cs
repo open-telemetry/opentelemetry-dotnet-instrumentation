@@ -19,7 +19,7 @@ internal static class KafkaInstrumentation
 
     public static Activity? StartConsumerActivity(object consumer)
     {
-        var activity = Source.StartActivity(name: string.Empty, kind: ActivityKind.Consumer);
+        var activity = Source.StartActivity(name: MessagingAttributes.Values.ReceiveOperationName, kind: ActivityKind.Consumer);
 
         if (activity is { IsAllDataRequested: true })
         {
