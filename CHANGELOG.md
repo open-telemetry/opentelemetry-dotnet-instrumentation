@@ -10,6 +10,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Added
 
 - Added trace context propagation support for Npgsql 11.
+- Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
+  traces instrumentation for versions `3.5.x`+ for .NET only.
 
 ### Changed
 
@@ -24,8 +26,6 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
-- StackExchange.Redis trace instrumentation for asynchronous connections with
-  version `3.5.0`+ for .NET only.
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
