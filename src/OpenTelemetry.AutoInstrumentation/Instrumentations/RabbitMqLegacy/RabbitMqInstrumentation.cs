@@ -18,7 +18,7 @@ internal static class RabbitMqInstrumentation
         where TModelBase : IModelBase
     {
         var connection = instance.Session?.Connection;
-        var activity = Source.StartActivity(name: string.Empty, kind: ActivityKind.Consumer);
+        var activity = Source.StartActivity(name: MessagingAttributes.Values.ReceiveOperationName, kind: ActivityKind.Consumer);
 
         if (activity is not null)
         {
