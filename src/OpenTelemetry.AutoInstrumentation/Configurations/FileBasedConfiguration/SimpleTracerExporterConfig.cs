@@ -20,12 +20,6 @@ internal class SimpleTracerExporterConfig
     public OtlpGrpcExporterConfig? OtlpGrpc { get; set; }
 
     /// <summary>
-    /// Gets or sets the Zipkin exporter configuration.
-    /// </summary>
-    [YamlMember(Alias = "zipkin")]
-    public ZipkinExporterConfig? Zipkin { get; set; }
-
-    /// <summary>
     /// Gets or sets the console exporter configuration.
     /// </summary>
     [YamlMember(Alias = "console")]
