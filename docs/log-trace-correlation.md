@@ -86,3 +86,31 @@ Following properties are set by default on the collection of logging event's pro
 
 This allows for trace context to be logged into currently configured log destination,
  e.g. a file. In order to use them, pattern needs to be updated.
+
+### `Serilog`
+
+See [`serilog-bridge`](./serilog-bridge.md).
+
+## `Serilog` trace context injection
+
+> [!IMPORTANT]
+> Serilog trace context injection is an experimental feature.
+
+Use it to write the trace context to the configured Serilog sinks, for example
+with `{TraceId}` in an output template.
+
+The `Serilog` trace context injection runs when the `SERILOG` logs
+instrumentation is enabled. To disable it, set
+`OTEL_DOTNET_AUTO_LOGS_SERILOG_INSTRUMENTATION_ENABLED` to `false`, or remove
+`serilog` from the logs instrumentation list in file-based configuration.
+
+Context injection is supported for `Serilog` in versions >= 2.0.0 && < 3.1.0.
+Serilog 3.1.0 and later versions record `TraceId` and `SpanId` on each log
+event.
+
+The following properties are added to the log event, if the event does not
+have a property with the same name:
+
+- `TraceId`
+- `SpanId`
+- `TraceFlags`
