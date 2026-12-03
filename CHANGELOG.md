@@ -10,6 +10,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Added
 
 - Added trace context propagation support for Npgsql 11.
+- Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
+  traces instrumentation for versions `3.5.x`+ for .NET only.
 
 ### Changed
 

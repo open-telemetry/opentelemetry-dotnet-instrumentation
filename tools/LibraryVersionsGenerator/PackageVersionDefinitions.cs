@@ -309,6 +309,7 @@ internal static class PackageVersionDefinitions
                 new("3.0.25", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]),
                 new("3.1.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
                 new("3.3.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
+                new("3.5.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
                 new("*", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"])
             ]
         },
