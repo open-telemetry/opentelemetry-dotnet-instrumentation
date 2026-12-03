@@ -16,6 +16,44 @@ public class KafkaInstrumentationTests
 {
     private const int MaxMessageKeyLength = 256;
 
+    [Fact]
+    public void ConsumeStartsActivityWithoutFirstChanceArgumentExceptions()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = static source => source.Name == "OpenTelemetry.AutoInstrumentation.Kafka",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.PropagationData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var threadId = Environment.CurrentManagedThreadId;
+        var exceptions = new List<ArgumentException>();
+        EventHandler<FirstChanceExceptionEventArgs> onFirstChanceException = (_, args) =>
+        {
+            if (Environment.CurrentManagedThreadId == threadId && args.Exception is ArgumentException exception)
+            {
+                exceptions.Add(exception);
+            }
+        };
+
+        var appDomain = AppDomain.CurrentDomain;
+        var consumer = new object();
+        CallTargetState state;
+        appDomain.FirstChanceException += onFirstChanceException;
+        try
+        {
+            state = ConsumerConsumeSyncIntegration.OnMethodBegin(consumer, 0);
+        }
+        finally
+        {
+            appDomain.FirstChanceException -= onFirstChanceException;
+        }
+
+        using var activity = state.Activity;
+        Assert.NotNull(activity);
+        Assert.Empty(exceptions);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
