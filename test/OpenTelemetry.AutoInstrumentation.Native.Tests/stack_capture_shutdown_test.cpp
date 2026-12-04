@@ -874,7 +874,7 @@ TEST(StackCaptureHandleOrderTest, ClrRuntimeProbeTimeoutResumesBeforeProbeCloseC
     auto*            observed       = api.get();
     observed->fenceOnRuntimeSuspend = &fence;
     auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                             observed->Operations());
+                                                                              observed->Operations());
     auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
     ASSERT_TRUE(capturer->IsReady());
     ProfilerStackCapture::StackSnapshotCallbackContext context{};
@@ -903,7 +903,7 @@ TEST(StackCaptureHandleOrderTest, ClrTargetProbeTimeoutResumesAndClosesTargetAft
     auto*            observed      = api.get();
     observed->fenceOnTargetSuspend = &fence;
     auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                             observed->Operations());
+                                                                              observed->Operations());
     auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
     ASSERT_TRUE(capturer->IsReady());
     ProfilerStackCapture::StackSnapshotCallbackContext context{};
@@ -970,7 +970,7 @@ TEST(StackCaptureHandleOrderTest, ClrFallbackExceptionResumesTargetBeforeClosing
     auto* observed           = api.get();
     observed->throwOnCapture = true;
     auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                             observed->Operations());
+                                                                              observed->Operations());
     auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
     ASSERT_TRUE(capturer->IsReady());
     ProfilerStackCapture::StackSnapshotCallbackContext context{};
