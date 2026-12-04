@@ -14,8 +14,10 @@ namespace ProfilerStackCapture
 NetFxRuntimeCapture::NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxCaptureOptions& options)
     : profilerApi_(profilerApi)
     , options_(options)
-    , stackWalkGuard_(
-          std::make_unique<StackWalkGuard>(profilerApi, options.probeTimeout, options.probeTimeout, options.threadOperations))
+    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi,
+                                                       options.probeTimeout,
+                                                       options.probeTimeout,
+                                                       options.threadOperations))
 #if defined(_M_AMD64)
     , nativeWalk_(std::make_unique<SafeNativeWalkService>(profilerApi))
 #endif

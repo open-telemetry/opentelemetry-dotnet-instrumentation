@@ -378,7 +378,10 @@ private:
 class CloseHandleTestApi final : public ProfilerStackCapture::IProfilerApi
 {
 public:
-    CloseHandleTestApi() { instance_ = this; }
+    CloseHandleTestApi()
+    {
+        instance_ = this;
+    }
 
     ~CloseHandleTestApi() override
     {
@@ -449,13 +452,13 @@ public:
 
     static constexpr DWORD   CanaryId = 100;
     std::vector<HandleEvent> events;
-    int                      closeCalls             = 0;
+    int                      closeCalls                = 0;
     int                      closeWhileThreadSuspended = 0;
-    CloseHandleFence*        fenceOnRuntimeSuspend = nullptr;
-    CloseHandleFence*        fenceOnTargetSuspend  = nullptr;
-    bool                     fenceParked            = false;
-    bool                     throwOnCapture        = false;
-    HRESULT                  captureResult         = S_OK;
+    CloseHandleFence*        fenceOnRuntimeSuspend     = nullptr;
+    CloseHandleFence*        fenceOnTargetSuspend      = nullptr;
+    bool                     fenceParked               = false;
+    bool                     throwOnCapture            = false;
+    HRESULT                  captureResult             = S_OK;
 
 private:
     void RecordEvent(HandleEvent event)
@@ -473,7 +476,7 @@ private:
 
     static HANDLE WINAPI Open(DWORD access, BOOL, DWORD id)
     {
-        auto& api  = *instance_;
+        auto&                       api = *instance_;
         std::lock_guard<std::mutex> lock(api.mutex_);
         (void)access;
         if (id == ::GetCurrentThreadId())
@@ -495,8 +498,9 @@ private:
             CloseHandleFence* fence = nullptr;
             {
                 std::lock_guard<std::mutex> lock(api.mutex_);
-                fence = api.targetSuspended_ ? api.fenceOnTargetSuspend
-                                            : api.runtimeSuspended_ ? api.fenceOnRuntimeSuspend : nullptr;
+                fence = api.targetSuspended_    ? api.fenceOnTargetSuspend
+                        : api.runtimeSuspended_ ? api.fenceOnRuntimeSuspend
+                                                : nullptr;
             }
             if (fence != nullptr)
             {
@@ -555,7 +559,7 @@ private:
         return TRUE;
     }
 
-    static constexpr ULONG_PTR ProbeId = static_cast<ULONG_PTR>(-2);
+    static constexpr ULONG_PTR        ProbeId   = static_cast<ULONG_PTR>(-2);
     inline static CloseHandleTestApi* instance_ = nullptr;
     std::mutex                        mutex_;
     bool                              runtimeSuspended_ = false;
@@ -757,11 +761,11 @@ TEST(StackCaptureHandleOrderTest, NetFxResumesBothThreadsBeforeClosingHandles)
 
         EXPECT_EQ(S_OK, runtime.CaptureStack(1, &context));
     }
-    const std::vector<Event> expected{Event::OpenTarget,   Event::OpenCanary,   Event::SuspendTarget,
-                                      Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::SuspendCanary,
-                                      Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::Capture,
-                                      Event::ResumeCanary, Event::ResumeTarget, Event::CloseCanary,
-                                      Event::CloseTarget};
+    const std::vector<Event> expected{Event::OpenTarget,    Event::OpenCanary,        Event::SuspendTarget,
+                                      Event::OpenProbe,     Event::CloseProbeStarted, Event::CloseProbe,
+                                      Event::SuspendCanary, Event::OpenProbe,         Event::CloseProbeStarted,
+                                      Event::CloseProbe,    Event::Capture,           Event::ResumeCanary,
+                                      Event::ResumeTarget,  Event::CloseCanary,       Event::CloseTarget};
     EXPECT_EQ(expected, api.events);
     EXPECT_EQ(2, api.closeCalls);
     EXPECT_EQ(0, api.closeWhileThreadSuspended);
@@ -784,11 +788,11 @@ TEST(StackCaptureHandleOrderTest, NetFxClosesHandlesAfterResumeWhenCaptureFails)
 
         EXPECT_EQ(E_FAIL, runtime.CaptureStack(1, &context));
     }
-    const std::vector<Event> expected{Event::OpenTarget,   Event::OpenCanary,   Event::SuspendTarget,
-                                      Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::SuspendCanary,
-                                      Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::Capture,
-                                      Event::ResumeCanary, Event::ResumeTarget, Event::CloseCanary,
-                                      Event::CloseTarget};
+    const std::vector<Event> expected{Event::OpenTarget,    Event::OpenCanary,        Event::SuspendTarget,
+                                      Event::OpenProbe,     Event::CloseProbeStarted, Event::CloseProbe,
+                                      Event::SuspendCanary, Event::OpenProbe,         Event::CloseProbeStarted,
+                                      Event::CloseProbe,    Event::Capture,           Event::ResumeCanary,
+                                      Event::ResumeTarget,  Event::CloseCanary,       Event::CloseTarget};
     EXPECT_EQ(expected, api.events);
     EXPECT_EQ(2, api.closeCalls);
     EXPECT_EQ(0, api.closeWhileThreadSuspended);
@@ -799,11 +803,11 @@ TEST(StackCaptureHandleOrderTest, ClrRuntimeProbeTimeoutResumesBeforeProbeCloseC
 {
     using Event = HandleEvent;
     CloseHandleFence fence;
-    auto             api       = std::make_unique<CloseHandleTestApi>();
-    auto*            observed  = api.get();
+    auto             api            = std::make_unique<CloseHandleTestApi>();
+    auto*            observed       = api.get();
     observed->fenceOnRuntimeSuspend = &fence;
-    auto runtime = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(
-        observed, std::chrono::milliseconds(50), observed->Operations());
+    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
+                                                                             observed->Operations());
     auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
     ASSERT_TRUE(capturer->IsReady());
     ProfilerStackCapture::StackSnapshotCallbackContext context{};
@@ -814,8 +818,8 @@ TEST(StackCaptureHandleOrderTest, ClrRuntimeProbeTimeoutResumesBeforeProbeCloseC
 
     ASSERT_TRUE(observed->fenceParked);
     const auto probeStarted = FindEventIndex(observed->events, Event::CloseProbeStarted);
-    const auto resumed     = FindEventIndex(observed->events, Event::ResumeRuntime);
-    const auto probeClosed = FindEventIndex(observed->events, Event::CloseProbe);
+    const auto resumed      = FindEventIndex(observed->events, Event::ResumeRuntime);
+    const auto probeClosed  = FindEventIndex(observed->events, Event::CloseProbe);
     EXPECT_LT(probeStarted, resumed);
     EXPECT_LT(resumed, probeClosed);
     EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::OpenTarget));
@@ -828,11 +832,11 @@ TEST(StackCaptureHandleOrderTest, ClrTargetProbeTimeoutResumesAndClosesTargetAft
 {
     using Event = HandleEvent;
     CloseHandleFence fence;
-    auto             api       = std::make_unique<CloseHandleTestApi>();
-    auto*            observed  = api.get();
+    auto             api           = std::make_unique<CloseHandleTestApi>();
+    auto*            observed      = api.get();
     observed->fenceOnTargetSuspend = &fence;
-    auto runtime = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(
-        observed, std::chrono::milliseconds(50), observed->Operations());
+    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
+                                                                             observed->Operations());
     auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
     ASSERT_TRUE(capturer->IsReady());
     ProfilerStackCapture::StackSnapshotCallbackContext context{};
@@ -842,10 +846,10 @@ TEST(StackCaptureHandleOrderTest, ClrTargetProbeTimeoutResumesAndClosesTargetAft
     capturer->WaitForShutdown();
 
     ASSERT_TRUE(observed->fenceParked);
-    const auto probeStarted = FindEventIndex(observed->events, Event::CloseProbeStarted, 1);
-    const auto resumed      = FindEventIndex(observed->events, Event::ResumeTarget);
-    const auto probeClosed  = FindEventIndex(observed->events, Event::CloseProbe, 1);
-    const auto targetClosed = FindEventIndex(observed->events, Event::CloseTarget);
+    const auto probeStarted   = FindEventIndex(observed->events, Event::CloseProbeStarted, 1);
+    const auto resumed        = FindEventIndex(observed->events, Event::ResumeTarget);
+    const auto probeClosed    = FindEventIndex(observed->events, Event::CloseProbe, 1);
+    const auto targetClosed   = FindEventIndex(observed->events, Event::CloseTarget);
     const auto runtimeResumed = FindEventIndex(observed->events, Event::ResumeRuntime);
     EXPECT_LT(FindEventIndex(observed->events, Event::CloseProbeStarted),
               FindEventIndex(observed->events, Event::CloseProbe));
@@ -861,12 +865,14 @@ TEST(StackCaptureHandleOrderTest, ClrTargetProbeTimeoutResumesAndClosesTargetAft
 TEST(StackCaptureHandleOrderTest, ClrClosesEachFallbackHandleAfterItsTargetResumes)
 {
     using Event = HandleEvent;
-    const std::vector<Event> expected{
-        Event::SuspendRuntime, Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::SeedlessDss, Event::OpenTarget,
-        Event::SuspendTarget,  Event::OpenProbe,    Event::CloseProbeStarted, Event::CloseProbe, Event::Capture,     Event::ResumeTarget,
-        Event::CloseTarget,    Event::SeedlessDss,  Event::OpenTarget,   Event::SuspendTarget,
-        Event::OpenProbe,      Event::CloseProbeStarted, Event::CloseProbe, Event::Capture, Event::ResumeTarget,
-        Event::CloseTarget,    Event::ResumeRuntime};
+    const std::vector<Event> expected{Event::SuspendRuntime, Event::OpenProbe,    Event::CloseProbeStarted,
+                                      Event::CloseProbe,     Event::SeedlessDss,  Event::OpenTarget,
+                                      Event::SuspendTarget,  Event::OpenProbe,    Event::CloseProbeStarted,
+                                      Event::CloseProbe,     Event::Capture,      Event::ResumeTarget,
+                                      Event::CloseTarget,    Event::SeedlessDss,  Event::OpenTarget,
+                                      Event::SuspendTarget,  Event::OpenProbe,    Event::CloseProbeStarted,
+                                      Event::CloseProbe,     Event::Capture,      Event::ResumeTarget,
+                                      Event::CloseTarget,    Event::ResumeRuntime};
     for (const HRESULT captureResult : {S_OK, E_FAIL})
     {
         SCOPED_TRACE(captureResult);
@@ -904,10 +910,11 @@ TEST(StackCaptureHandleOrderTest, ClrFallbackExceptionResumesTargetBeforeClosing
 
     EXPECT_EQ(E_FAIL, capturer->CaptureStacks({1, 2}, &context));
 
-    const std::vector<Event> expected{Event::SuspendRuntime, Event::OpenProbe,   Event::CloseProbeStarted, Event::CloseProbe,
-                                      Event::SeedlessDss,    Event::OpenTarget,  Event::SuspendTarget,
-                                      Event::OpenProbe,      Event::CloseProbeStarted, Event::CloseProbe, Event::Capture,
-                                      Event::ResumeTarget,   Event::CloseTarget, Event::ResumeRuntime};
+    const std::vector<Event> expected{Event::SuspendRuntime, Event::OpenProbe,    Event::CloseProbeStarted,
+                                      Event::CloseProbe,     Event::SeedlessDss,  Event::OpenTarget,
+                                      Event::SuspendTarget,  Event::OpenProbe,    Event::CloseProbeStarted,
+                                      Event::CloseProbe,     Event::Capture,      Event::ResumeTarget,
+                                      Event::CloseTarget,    Event::ResumeRuntime};
     EXPECT_EQ(expected, observed->events);
     EXPECT_EQ(1, observed->closeCalls);
     EXPECT_EQ(0, observed->closeWhileThreadSuspended);

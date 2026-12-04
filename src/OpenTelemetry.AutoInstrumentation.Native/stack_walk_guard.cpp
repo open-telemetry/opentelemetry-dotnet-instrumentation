@@ -76,11 +76,8 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
 StackWalkGuard::StackWalkGuard(IProfilerApi*             profilerApi,
                                std::chrono::milliseconds park_timeout,
                                std::chrono::milliseconds probe_timeout,
-                               ThreadOperations         threadOperations)
-    : api_(profilerApi)
-    , park_timeout_(park_timeout)
-    , probe_timeout_(probe_timeout)
-    , threadOperations_(threadOperations)
+                               ThreadOperations          threadOperations)
+    : api_(profilerApi), park_timeout_(park_timeout), probe_timeout_(probe_timeout), threadOperations_(threadOperations)
 {
     // A native thread entry point must not allow a C++ exception to escape: std::thread
     // converts that into std::terminate. WorkerLoop owns that boundary and publishes

@@ -10,9 +10,7 @@
 namespace ProfilerStackCapture
 {
 
-ThreadHandle::ThreadHandle(const ThreadOperations& operations) noexcept : operations_(operations)
-{
-}
+ThreadHandle::ThreadHandle(const ThreadOperations& operations) noexcept : operations_(operations) {}
 
 ThreadHandle::~ThreadHandle() noexcept
 {
