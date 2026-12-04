@@ -1195,9 +1195,9 @@ HRESULT IsByRefLike(const ComPtr<IMetaDataImport2>& metadataImport,
 {
     const void* ppData  = nullptr;
     ULONG       pcbData = 0;
-    auto        hr      = metadataImport->GetCustomAttributeByName(typeDefToken,
-                                                                   WStr("System.Runtime.CompilerServices.IsByRefLikeAttribute"),
-                                                                   &ppData, &pcbData);
+    auto hr = metadataImport->GetCustomAttributeByName(typeDefToken,
+                                                       WStr("System.Runtime.CompilerServices.IsByRefLikeAttribute"),
+                                                       &ppData, &pcbData);
 
     IfFailRet(hr);
     hasByRefLikeAttribute = pcbData > 0;

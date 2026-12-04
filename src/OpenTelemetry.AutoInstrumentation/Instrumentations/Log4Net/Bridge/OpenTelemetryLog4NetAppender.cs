@@ -113,7 +113,7 @@ internal class OpenTelemetryLog4NetAppender
             loggingEvent.Level.Name,
             mappedLogLevel,
             loggingEvent.ExceptionObject,
-            GetProperties(loggingEvent),
+            GetProperties(loggingEvent, renderedMessage is not null),
             Activity.Current,
             args,
             renderedMessage);
@@ -126,7 +126,7 @@ internal class OpenTelemetryLog4NetAppender
     {
     }
 
-    private static IEnumerable<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent)
+    private static IEnumerable<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent, bool skipRenderedMessage)
     {
         // Due to known issues, attempt to retrieve properties
         // might throw on operating systems other than Windows.
@@ -134,7 +134,7 @@ internal class OpenTelemetryLog4NetAppender
         try
         {
             var properties = loggingEvent.GetProperties();
-            return properties == null ? null : GetFilteredProperties(properties);
+            return properties == null ? null : GetFilteredProperties(properties, skipRenderedMessage);
         }
         catch (Exception)
         {
@@ -142,7 +142,7 @@ internal class OpenTelemetryLog4NetAppender
         }
     }
 
-    private static IEnumerable<KeyValuePair<string, object?>> GetFilteredProperties(IDictionary properties)
+    private static IEnumerable<KeyValuePair<string, object?>> GetFilteredProperties(IDictionary properties, bool skipRenderedMessage)
     {
         foreach (var propertyKey in properties.Keys)
         {
@@ -154,7 +154,8 @@ internal class OpenTelemetryLog4NetAppender
             if (key.StartsWith("log4net:", StringComparison.Ordinal) ||
                 key == LogsTraceContextInjectionConstants.SpanIdPropertyName ||
                 key == LogsTraceContextInjectionConstants.TraceIdPropertyName ||
-                key == LogsTraceContextInjectionConstants.TraceFlagsPropertyName)
+                key == LogsTraceContextInjectionConstants.TraceFlagsPropertyName ||
+                (skipRenderedMessage && key == "log4net.rendered_message"))
             {
                 continue;
             }

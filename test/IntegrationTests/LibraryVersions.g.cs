@@ -379,12 +379,12 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "3.6.0",
-                "3.22.11",
+                "3.22.12",
 #if NET11_0 || NET10_0
                 "4.0.0",
 #endif
 #if NET11_0 || NET10_0
-                "4.8.1",
+                "4.9.2",
 #endif
 #endif
             ];
@@ -450,7 +450,7 @@ public static partial class LibraryVersion
                 "3.3.0",
 #endif
 #if NET11_0 || NET10_0
-                "3.4.35",
+                "3.5.0",
 #endif
 #endif
             ];

@@ -102,6 +102,11 @@ internal static class NativeMethods
         }
     }
 
+    public static void ShutdownContinuousProfiler()
+    {
+        Windows.ShutdownContinuousProfiler();
+    }
+
     public static void SetSqlClientNetFxILRewriteEnabled(bool enabled)
     {
         if (IsWindows)
@@ -298,6 +303,10 @@ internal static class NativeMethods
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         [DllImport("OpenTelemetry.AutoInstrumentation.Native.dll", CallingConvention = CallingConvention.Winapi)]
         public static extern SafeWaitHandle GetContinuousProfilerReaderMutex();
+
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        [DllImport("OpenTelemetry.AutoInstrumentation.Native.dll", CallingConvention = CallingConvention.Winapi)]
+        public static extern void ShutdownContinuousProfiler();
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         [DllImport("OpenTelemetry.AutoInstrumentation.Native.dll")]

@@ -217,6 +217,20 @@
       matchCurrentValue: '/^10\\./',
       allowedVersions: '/^10\\./',
     },
+    {
+      description: 'Keep StackExchange.Redis for net462 on 2.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.StackExchangeRedis/TestApplication.StackExchangeRedis.csproj',
+      ],
+      matchPackageNames: [
+        'StackExchange.Redis',
+      ],
+      matchCurrentValue: '/^2\\./',
+      allowedVersions: '/^2\\./',
+    },
   ],
   customManagers: [
     {
@@ -286,6 +300,19 @@
       ],
       extractVersionTemplate: '^(?<version>\\d+\\.\\d+\\.\\d+)$',
       versioningTemplate: 'semver',
+    },
+    {
+      customType: 'regex',
+      description: [
+        'Update the clang-tools release used for native formatting',
+      ],
+      managerFilePatterns: [
+        '/^scripts/download-clang-tools\\.sh$/',
+      ],
+      matchStrings: [
+        'CLANG_TOOLS_REPO=(?<depName>[^\\s]+)\\s*\\r?\\n\\s*# renovate:\\s*datasource=(?<datasource>github-releases)\\s*\\r?\\n\\s*CLANG_TOOLS_RELEASE=(?<currentValue>[^\\s]+)',
+      ],
+      versioningTemplate: 'regex:^llvm-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<build>\\d+))?$',
     },
   ],
 }

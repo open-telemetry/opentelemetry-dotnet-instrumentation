@@ -10,6 +10,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Added
 
 - Added trace context propagation support for Npgsql 11.
+- Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
+  traces instrumentation for versions `3.5.x`+ for .NET only.
 - Experimental [`Serilog`](https://www.nuget.org/packages/Serilog/) logs bridge
   for versions `2.*` to `4.*`. To enable it, set
   `OTEL_DOTNET_AUTO_LOGS_ENABLE_SERILOG_BRIDGE` to `true`.
@@ -18,16 +20,27 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 #### Dependency updates
 
+- Following packages updated
+  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`.
+
 ### Deprecated
 
 ### Removed
 
 ### Fixed
 
+- Fix a shutdown deadlock in the continuous profiler on .NET Framework.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples
   through `ExportSelectedThreadSamples`.
+- Export a single `log4net.rendered_message` attribute when
+  `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is `true` and a log4net
+  property has the same name. The rendered message takes precedence.
+- Prevent first-chance `ArgumentException` during Kafka `Consume` calls by
+  starting consumer activities with the name `receive`.
+- Prevent first-chance `ArgumentException` during `BasicGet` calls in
+  `RabbitMQ.Client` 5.x and 6.x by starting activities with the name `receive`.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 

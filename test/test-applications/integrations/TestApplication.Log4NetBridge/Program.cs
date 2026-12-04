@@ -58,6 +58,7 @@ internal static class Program
     private static void LogUsingLog4NetDirectly()
     {
         var log = log4net.LogManager.GetLogger(typeof(Program));
+        log4net.GlobalContext.Properties["log4net.rendered_message"] = "Application property";
         LogInsideActiveScope(() => log.InfoFormat("{0}, {1} at {2:t}!", "Hello", "world", DateTime.Now));
 
         var exception = GetException();
