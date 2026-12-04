@@ -235,6 +235,17 @@ to test the local changes.
 
 The release process is described in [releasing.md](releasing.md).
 
+## Native unit tests
+
+On Linux and macOS, native unit tests require CMake 3.16 or later.
+CMake fetches the pinned GoogleTest revision when configuring a fresh
+native test build.
+The startup hook tests use the assembly built under `bin/tracer-home/net`.
+
+```sh
+./build.sh BuildTracer NativeTests
+```
+
 ## Integration tests
 
 Apart from regular unit tests this repository contains integration tests
