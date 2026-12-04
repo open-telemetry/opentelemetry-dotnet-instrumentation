@@ -225,8 +225,7 @@ bool TryGetUnquoted(const std::string_view value, Span& entry)
     const auto quote = value[entry.begin];
     if (quote != '\'' && quote != '"')
     {
-        return std::find_if(value.begin() + entry.begin, value.begin() + entry.end,
-                            [](const char character)
+        return std::find_if(value.begin() + entry.begin, value.begin() + entry.end, [](const char character)
                             { return character == '\'' || character == '"'; }) == value.begin() + entry.end;
     }
 

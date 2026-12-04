@@ -163,9 +163,9 @@ public static partial class LibraryVersion
             "TestApplication.Quartz",
             [
                 new("3.6.0"),
-                new("3.22.11"),
+                new("3.22.12"),
                 new("4.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("4.8.1", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("4.9.2", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -194,7 +194,7 @@ public static partial class LibraryVersion
                 new("3.0.25", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("3.1.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("3.3.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.4.35", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {

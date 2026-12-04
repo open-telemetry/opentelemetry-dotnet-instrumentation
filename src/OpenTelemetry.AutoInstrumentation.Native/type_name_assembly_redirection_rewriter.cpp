@@ -119,9 +119,9 @@ bool TryRewriteTypeNameAssemblyRedirections(const std::string_view              
         auto       redirect      = assembly_redirects.find(assembly_name);
         if (redirect == assembly_redirects.end())
         {
-            redirect = std::find_if(assembly_redirects.begin(), assembly_redirects.end(),
-                                    [&assembly_name](const auto& entry)
-                                    { return EqualsIgnoreAsciiCase<WCHAR>(entry.first, assembly_name); });
+            redirect =
+                std::find_if(assembly_redirects.begin(), assembly_redirects.end(), [&assembly_name](const auto& entry)
+                             { return EqualsIgnoreAsciiCase<WCHAR>(entry.first, assembly_name); });
         }
         if (redirect == assembly_redirects.end())
         {
@@ -169,8 +169,7 @@ bool TryRewriteTypeNameAssemblyRedirections(const std::string_view              
         return false;
     }
 
-    std::sort(edits.begin(), edits.end(),
-              [](const Edit& left, const Edit& right)
+    std::sort(edits.begin(), edits.end(), [](const Edit& left, const Edit& right)
               { return left.begin != right.begin ? left.begin < right.begin : left.end < right.end; });
     std::string          rewritten;
     std::vector<WSTRING> rewritten_assembly_names;

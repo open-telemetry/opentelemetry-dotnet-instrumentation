@@ -1,9 +1,9 @@
 ﻿# Continuous profiler
 
 > [!IMPORTANT]  
-> Continuous profiler is an experimental feature. It will be subject to change,
-> when <https://github.com/open-telemetry/oteps/pull/239> or <https://github.com/open-telemetry/oteps/pull/237>
-> are merged.
+> Continuous profiling is experimental and subject to change. See the
+> [OpenTelemetry Profiles specification][profiles-spec] for the upstream
+> profiles data format.
 > When this doc refers to .NET Framework supportability, it refers
 > to Windows x86 and x64; ARM64 is not supported by
 > OpenTelemetry .NET Automatic Instrumentation.
@@ -417,8 +417,7 @@ For now, the plugins is responsible for
 ### Plugin contract
 
 > [!IMPORTANT]  
-> It will be subject to change, when <https://github.com/open-telemetry/oteps/pull/239>
-> or <https://github.com/open-telemetry/oteps/pull/237> will be ready and merged.
+> The plugin contract is experimental and subject to change.
 
 As other methods, `GetContinuousProfilerConfiguration` is called by reflection
 and convention.
@@ -473,13 +472,11 @@ Example: [`OtlpOverHttpExporter`](../../test/test-applications/integrations/Test
 
 ### Native parser
 
-As there is no default OpenTelemetry Protocol format there is not easy way to
-create good contract between OpenTelemetry Automatic Instrumentation and
-the plugin. The plugin has to implement (copy) our version of the parser.
-It should be changed when the OTel Proposal will be merged, and we can start implementing
-real OTLP exporter.
+Plugins need a parser for the native buffer produced by the profiler.
 
 Implementation can be found in [`SampleNativeFormatParser`](../../test/test-applications/integrations/TestApplication.ContinuousProfiler/Exporter/SampleNativeFormatParser.cs).
 
 The same parser implementation works for both .NET and .NET Framework - the
 native buffer format is identical across both platforms.
+
+[profiles-spec]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/profiles/README.md
