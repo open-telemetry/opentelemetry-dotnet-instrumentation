@@ -16,6 +16,7 @@
 
 #include "profiler_api.h"
 #include "stack_capture_types.h"
+#include "thread_suspend.h"
 
 namespace ProfilerStackCapture
 {
@@ -24,10 +25,11 @@ namespace ProfilerStackCapture
 // fixed state machine with one dedicated worker thread.
 //
 // Rationale:
-//   The caller will suspend an arbitrary target thread (and, for the DSS
-//   check, a canary thread) at an unknown point. The suspended thread may
-//   hold global critical sections used by malloc, STL debug iterators, the
-//   RTL function-table lookup, or CLR internals reached by DoStackSnapshot.
+//   The caller will suspend the runtime or an arbitrary target thread (and,
+//   for the DSS check, a canary thread) at an unknown point. A suspended
+//   thread may hold global critical sections used by malloc, STL debug
+//   iterators, a hooked CloseHandle, the RTL function-table lookup, or CLR
+//   internals reached by DoStackSnapshot.
 //   We must determine whether those CSes are currently acquirable WITHOUT
 //   acquiring them on the suspending thread itself (which would deadlock).
 //
@@ -60,14 +62,20 @@ namespace ProfilerStackCapture
 //     binary weight from a feature it cannot use.
 //
 // Probe taxonomy:
-//   The worker ALWAYS runs the STL gate first (compulsory, hardcoded:
-//   heap CS + STL iterator/debug-list CS acquirability). Cooperative -
-//   if abandon_ is set, the worker bails before further work. After the
-//   STL gate passes, the worker dispatches on req.kind:
+//   The worker runs the CloseHandle check first for that probe kind, to
+//   minimize the suspended interval if its fence is held. For other request
+//   kinds it runs the STL gate first (compulsory, hardcoded: heap CS + STL
+//   iterator/debug-list CS acquirability). Cooperative - if abandon_ is set,
+//   the worker bails before further work. After the gate passes, the worker
+//   dispatches on req.kind:
 //
 //     CanaryDss  - DoStackSnapshot on a separate "coast clear" thread;
 //                  certifies process-wide DSS health for callers without
 //                  a runtime-suspension shield (NetFx).
+//
+//     CloseHandle - calls CloseHandle on a disposable handle opened by the
+//                   probe worker. Used after runtime or target suspension to
+//                   detect a fence held by a suspended thread.
 //
 //     RtlFrame0  - (x64 only) Cooperative native frame-0 composition on
 //                  the target thread. Walks RtlLookupFunctionEntry +
@@ -90,6 +98,7 @@ public:
         Stopping,
 
         HeapOrStlLockTimeout,
+        CloseHandleProbeTimeout,
         CanaryDssTimeout,
 #if defined(_M_AMD64)
         RtlLookupTimeout,
@@ -103,7 +112,8 @@ public:
 
     StackWalkGuard(IProfilerApi*             profilerApi,
                    std::chrono::milliseconds park_timeout,
-                   std::chrono::milliseconds probe_timeout);
+                   std::chrono::milliseconds probe_timeout,
+                   ThreadOperations threadOperations = {});
     ~StackWalkGuard();
 
     StackWalkGuard(const StackWalkGuard&)            = delete;
@@ -126,6 +136,11 @@ public:
     // canary == 0 reduces to STL-only.
     // Available on all Windows architectures.
     bool ScheduleDssProbe(ThreadID canary = 0);
+
+    // Calls CloseHandle on the dedicated probe worker while capture targets
+    // are suspended. The worker opens a disposable handle to itself and owns
+    // that handle through the close attempt.
+    bool ScheduleCloseHandleProbe();
 
     // Shared verdict path. Returns Success iff every requested check
     // completed successfully. On timeout sets the abandon flag and returns
@@ -164,7 +179,8 @@ private:
 
     enum class ProbeKind : uint8_t
     {
-        None,      // no request staged
+        None, // no request staged
+        CloseHandle,
         CanaryDss, // STL gate + optional canary DSS
 #if defined(_M_AMD64)
         RtlFrame0, // STL gate + cooperative RTL frame-0 walk (x64 only)
@@ -207,6 +223,7 @@ private:
     {
         None,
         HeapOrStlGate,
+        CloseHandle,
         CanaryDss,
 #if defined(_M_AMD64)
         RtlLookup,
@@ -219,12 +236,13 @@ private:
     // Common park-then-latch transport shared by both ScheduleXxx() entry
     // points. Copies req by value under mutex_; no allocation on the
     // scheduling (suspending) thread.
-    bool Schedule(const ProbeRequest& req);
+    bool Schedule(const ProbeRequest& req, std::chrono::milliseconds waitTimeout);
 
     void WorkerLoop() noexcept;
     void WorkerLoopCore();
-    bool RunChecks(ProbeRequest& req) noexcept;          // dispatch on req.kind; may stage outputs
-    bool RunCanaryChecks(ThreadID canary) noexcept;      // heap envelope + optional canary DSS
+    bool RunChecks(ProbeRequest& req) noexcept; // dispatch on req.kind; may stage outputs
+    bool RunCloseHandleChecks() noexcept;
+    bool RunCanaryChecks(ThreadID canary) noexcept; // heap envelope + optional canary DSS
 #if defined(_M_AMD64)
     bool RunRtlFrame0Checks(ProbeRequest& req) noexcept; // cooperative RTL frame-0 (x64 only)
 #endif
@@ -244,6 +262,7 @@ private:
     IProfilerApi*             api_;
     std::chrono::milliseconds park_timeout_;
     std::chrono::milliseconds probe_timeout_;
+    ThreadOperations         threadOperations_;
 
     mutable std::mutex      mutex_;
     std::condition_variable cv_;

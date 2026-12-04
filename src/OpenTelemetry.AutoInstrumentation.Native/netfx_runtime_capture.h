@@ -12,7 +12,8 @@
 // suspension API.
 //
 // Safety: per CaptureStack call we suspend both the target and a canary
-// thread, then drive probes through StackWalkGuard:
+// thread. A CloseHandle probe follows each suspension before other probes
+// run through StackWalkGuard:
 //
 //   x64 path:
 //     1. RTL frame-0 probe (RtlLookupFunctionEntry + GetFunctionFromIP +
@@ -45,6 +46,7 @@
 
 #include "runtime_capture.h"
 #include "stack_walk_guard.h"
+#include "thread_suspend.h"
 
 #if defined(_M_AMD64)
 #include "safe_native_walk_service.h"
@@ -67,6 +69,7 @@ struct NetFxCaptureOptions
 {
     std::chrono::milliseconds probeTimeout    = std::chrono::milliseconds(250);
     const wchar_t*            canaryNamePrefix = L"OpenTelemetry Profiler Canary Thread";
+    ThreadOperations          threadOperations;
 
     bool IsCanaryThreadName(const std::wstring& threadName) const
     {
@@ -85,7 +88,7 @@ public:
 
     HRESULT SuspendRuntime() override
     {
-        return S_OK;
+        return resumeFailed_ ? E_FAIL : S_OK;
     }
     void    ResumeRuntime() noexcept override {}
 
@@ -104,6 +107,7 @@ private:
 
     IProfilerApi*                          profilerApi_;
     NetFxCaptureOptions                    options_;
+    bool                                   resumeFailed_ = false;
     std::unique_ptr<StackWalkGuard>        stackWalkGuard_;
 #if defined(_M_AMD64)
     std::unique_ptr<SafeNativeWalkService> nativeWalk_;
