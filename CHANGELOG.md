@@ -38,6 +38,10 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   starting consumer activities with the name `receive`.
 - Prevent first-chance `ArgumentException` during `BasicGet` calls in
   `RabbitMQ.Client` 5.x and 6.x by starting activities with the name `receive`.
+- Export NLog event properties, including `Logger.WithProperty` values, as
+  attributes when the NLog bridge is enabled. When
+  `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is `true`, the rendered
+  message takes precedence over a `RenderedMessage` property.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 

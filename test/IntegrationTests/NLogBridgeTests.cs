@@ -52,6 +52,60 @@ public class NLogBridgeTests : TestHelper
             logRecord.Attributes.Count == 3,
             "Expected Error record.");
 
+        // Logged in scope of an activity, the injected trace context properties are not attributes
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Message with an event property") &&
+            VerifyStringAttribute(logRecord, "test_key", "test_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the event property.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Message from a logger with a property") &&
+            VerifyStringAttribute(logRecord, "test_logger_key", "test_logger_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the logger property.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Message from a logger with a property via wrapperType overload") &&
+            VerifyStringAttribute(logRecord, "test_logger_key", "test_logger_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the logger property via wrapperType overload.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Message from a logger with the same event property") &&
+            VerifyStringAttribute(logRecord, "test_logger_key", "test_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the event property replacing the logger property.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Message from a custom logger with a property") &&
+            VerifyStringAttribute(logRecord, "test_logger_key", "test_logger_value") &&
+            logRecord.Attributes.Count == 1,
+            "Expected record with the custom logger property.");
+
+        // The argument replaces only the property with the same key
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "{0} {1} with numeric properties") &&
+            VerifyStringAttribute(logRecord, "0", "Formatted") &&
+            VerifyStringAttribute(logRecord, "1", "Formatted") &&
+            VerifyStringAttribute(logRecord, "00", "Application property") &&
+            VerifyStringAttribute(logRecord, "2", "Application property") &&
+            logRecord.Attributes.Count == 4,
+            "Expected record with the argument replacing the application property.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "{0} with an application property") &&
+            VerifyStringAttribute(logRecord, "RenderedMessage", "Application property") &&
+            logRecord.Attributes.Count == 3,
+            "Expected formatted record with the application property.");
+
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_NLOG_BRIDGE", "true");
 
@@ -62,6 +116,44 @@ public class NLogBridgeTests : TestHelper
         });
 
         AssertStandardOutputExpectations(standardOutput);
+
+        collector.AssertExpectations();
+    }
+
+    [Theory]
+    [Trait("Category", "EndToEnd")]
+    [MemberData(nameof(LibraryVersion.NLog), MemberType = typeof(LibraryVersion))]
+    public void SubmitLogs_ThroughNLogBridgeWithRenderedMessage_WhenFormattedMessageIsIncluded(string packageVersion)
+    {
+        using var collector = new MockLogsCollector(Output);
+        SetExporter(collector);
+
+        // Keys that differ only in case are distinct, so only the exact match is replaced
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "{0} with an application property") &&
+            VerifyStringAttribute(logRecord, "RenderedMessage", "Formatted with an application property") &&
+            VerifyStringAttribute(logRecord, "renderedmessage", "Application property") &&
+            logRecord.Attributes.Count == 3,
+            "Expected formatted record with the rendered message replacing the application property.");
+
+        // A call without parameters has no rendered message, so the application property stays.
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Plain with an application property") &&
+            VerifyStringAttribute(logRecord, "RenderedMessage", "Application property") &&
+            logRecord.Attributes.Count == 1,
+            "Expected plain record with the application property.");
+
+        EnableBytecodeInstrumentation();
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_NLOG_BRIDGE", "true");
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE", "true");
+
+        RunTestApplication(new()
+        {
+            PackageVersion = packageVersion,
+            Arguments = "--api nlog"
+        });
 
         collector.AssertExpectations();
     }
@@ -172,6 +264,12 @@ public class NLogBridgeTests : TestHelper
         return firstArgAttribute?.Value.StringValue == "Hello" &&
                secondArgAttribute?.Value.StringValue == "world" &&
                logRecord.Attributes.Count(value => value.Key == "2") == 1;
+    }
+
+    private static bool VerifyStringAttribute(LogRecord logRecord, string key, string expectedValue)
+    {
+        return logRecord.Attributes.Count(value => value.Key == key) == 1 &&
+               logRecord.Attributes.Single(value => value.Key == key).Value.StringValue == expectedValue;
     }
 
     private static bool VerifyTraceContext(LogRecord logRecord)
