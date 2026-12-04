@@ -217,6 +217,20 @@
       matchCurrentValue: '/^10\\./',
       allowedVersions: '/^10\\./',
     },
+    {
+      description: 'Keep StackExchange.Redis for net462 on 2.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.StackExchangeRedis/TestApplication.StackExchangeRedis.csproj',
+      ],
+      matchPackageNames: [
+        'StackExchange.Redis',
+      ],
+      matchCurrentValue: '/^2\\./',
+      allowedVersions: '/^2\\./',
+    },
   ],
   customManagers: [
     {
