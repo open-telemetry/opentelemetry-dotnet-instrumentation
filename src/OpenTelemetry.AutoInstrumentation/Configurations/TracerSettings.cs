@@ -193,9 +193,6 @@ internal class TracerSettings : Settings
                 case Constants.ConfigurationValues.Exporters.Otlp:
                     exporters.Add(TracesExporter.Otlp);
                     break;
-                case Constants.ConfigurationValues.Exporters.Zipkin:
-                    exporters.Add(TracesExporter.Zipkin);
-                    break;
                 case Constants.ConfigurationValues.None:
                     break;
                 case Constants.ConfigurationValues.Exporters.Console:
