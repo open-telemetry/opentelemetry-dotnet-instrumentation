@@ -456,6 +456,7 @@ public:
     int                      closeWhileThreadSuspended = 0;
     CloseHandleFence*        fenceOnRuntimeSuspend     = nullptr;
     CloseHandleFence*        fenceOnTargetSuspend      = nullptr;
+    CloseHandleFence*        fenceOnCanarySuspend      = nullptr;
     bool                     fenceParked               = false;
     bool                     throwOnCapture            = false;
     HRESULT                  captureResult             = S_OK;
@@ -498,9 +499,10 @@ private:
             CloseHandleFence* fence = nullptr;
             {
                 std::lock_guard<std::mutex> lock(api.mutex_);
-                fence = api.targetSuspended_    ? api.fenceOnTargetSuspend
-                        : api.runtimeSuspended_ ? api.fenceOnRuntimeSuspend
-                                                : nullptr;
+                fence = api.targetSuspended_ && api.fenceOnTargetSuspend != nullptr     ? api.fenceOnTargetSuspend
+                        : api.canarySuspended_ && api.fenceOnCanarySuspend != nullptr   ? api.fenceOnCanarySuspend
+                        : api.runtimeSuspended_ && api.fenceOnRuntimeSuspend != nullptr ? api.fenceOnRuntimeSuspend
+                                                                                        : nullptr;
             }
             if (fence != nullptr)
             {
@@ -512,6 +514,10 @@ private:
         if (api.fenceOnTargetSuspend != nullptr)
         {
             api.fenceOnTargetSuspend->PassThrough();
+        }
+        if (api.fenceOnCanarySuspend != nullptr)
+        {
+            api.fenceOnCanarySuspend->PassThrough();
         }
         std::lock_guard<std::mutex> lock(api.mutex_);
         ++api.closeCalls;
@@ -533,6 +539,10 @@ private:
         {
             api.fenceParked = api.fenceOnTargetSuspend->ParkOwner();
         }
+        if (canary && api.fenceOnCanarySuspend != nullptr)
+        {
+            api.fenceParked = api.fenceOnCanarySuspend->ParkOwner();
+        }
         return 0;
     }
 
@@ -545,6 +555,10 @@ private:
         if (!canary && api.fenceOnTargetSuspend != nullptr)
         {
             api.fenceOnTargetSuspend->ReleaseOwner();
+        }
+        if (canary && api.fenceOnCanarySuspend != nullptr)
+        {
+            api.fenceOnCanarySuspend->ReleaseOwner();
         }
         return 1;
     }
@@ -753,7 +767,7 @@ TEST(StackCaptureHandleOrderTest, NetFxResumesBothThreadsBeforeClosingHandles)
         ProfilerStackCapture::NetFxCaptureOptions options;
         options.threadOperations = api.Operations();
         ProfilerStackCapture::NetFxRuntimeCapture runtime(&api, options);
-        wchar_t                                   name[] = L"OpenTelemetry Profiler Canary Thread";
+        wchar_t                                   name[] = WStr("OpenTelemetry Profiler Canary Thread");
         runtime.OnThreadNameChanged(api.CanaryId, ARRAYSIZE(name) - 1, name);
         runtime.OnThreadAssignedToOSThread(api.CanaryId, api.CanaryId);
         ASSERT_TRUE(runtime.IsReady());
@@ -780,7 +794,7 @@ TEST(StackCaptureHandleOrderTest, NetFxClosesHandlesAfterResumeWhenCaptureFails)
         ProfilerStackCapture::NetFxCaptureOptions options;
         options.threadOperations = api.Operations();
         ProfilerStackCapture::NetFxRuntimeCapture runtime(&api, options);
-        wchar_t                                   name[] = L"OpenTelemetry Profiler Canary Thread";
+        wchar_t                                   name[] = WStr("OpenTelemetry Profiler Canary Thread");
         runtime.OnThreadNameChanged(api.CanaryId, ARRAYSIZE(name) - 1, name);
         runtime.OnThreadAssignedToOSThread(api.CanaryId, api.CanaryId);
         ASSERT_TRUE(runtime.IsReady());
@@ -796,6 +810,59 @@ TEST(StackCaptureHandleOrderTest, NetFxClosesHandlesAfterResumeWhenCaptureFails)
     EXPECT_EQ(expected, api.events);
     EXPECT_EQ(2, api.closeCalls);
     EXPECT_EQ(0, api.closeWhileThreadSuspended);
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxCloseHandleProbeTimeoutCancelsTheRemainingTargets)
+{
+    using Event = HandleEvent;
+    for (const bool failCanaryProbe : {false, true})
+    {
+        SCOPED_TRACE(failCanaryProbe);
+        CloseHandleFence fence;
+        auto             api      = std::make_unique<CloseHandleTestApi>();
+        auto*            observed = api.get();
+        if (failCanaryProbe)
+        {
+            observed->fenceOnCanarySuspend = &fence;
+        }
+        else
+        {
+            observed->fenceOnTargetSuspend = &fence;
+        }
+
+        ProfilerStackCapture::NetFxCaptureOptions options;
+        options.probeTimeout     = std::chrono::milliseconds(50);
+        options.threadOperations = observed->Operations();
+        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
+        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
+        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
+        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
+        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+        ASSERT_TRUE(capturer->IsReady());
+        ProfilerStackCapture::StackSnapshotCallbackContext context{};
+
+        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
+        capturer->RequestShutdown();
+        capturer->WaitForShutdown();
+
+        EXPECT_TRUE(context.cancellationRequested);
+        ASSERT_TRUE(observed->fenceParked);
+        EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::OpenTarget, 1));
+        EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::Capture));
+        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
+
+        const auto targetResumed = FindEventIndex(observed->events, Event::ResumeTarget);
+        const auto targetClosed  = FindEventIndex(observed->events, Event::CloseTarget);
+        ASSERT_LT(targetResumed, observed->events.size());
+        EXPECT_LT(targetResumed, targetClosed);
+        if (failCanaryProbe)
+        {
+            const auto canaryResumed = FindEventIndex(observed->events, Event::ResumeCanary);
+            const auto canaryClosed  = FindEventIndex(observed->events, Event::CloseCanary);
+            ASSERT_LT(canaryResumed, observed->events.size());
+            EXPECT_LT(canaryResumed, canaryClosed);
+        }
+    }
 }
 
 #if defined(_M_AMD64)

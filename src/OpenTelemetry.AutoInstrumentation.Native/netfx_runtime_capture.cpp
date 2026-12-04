@@ -146,6 +146,7 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
     }
     catch (StackWalkGuard::ProbeResult result)
     {
+        clientData->cancellationRequested = true;
         if (!resumeFailed_)
         {
             trace::Logger::Debug("[NetFxRuntimeCapture] Probe abandoned. ManagedID=", managedThreadId,
