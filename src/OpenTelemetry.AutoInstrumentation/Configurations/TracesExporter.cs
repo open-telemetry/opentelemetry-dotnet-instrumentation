@@ -14,11 +14,6 @@ internal enum TracesExporter
     Otlp,
 
     /// <summary>
-    /// Zipkin exporter.
-    /// </summary>
-    Zipkin,
-
-    /// <summary>
     /// Console exporter.
     /// </summary>
     Console,

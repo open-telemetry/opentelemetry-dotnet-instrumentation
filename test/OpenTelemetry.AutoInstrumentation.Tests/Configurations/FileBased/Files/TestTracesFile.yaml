@@ -15,10 +15,6 @@ tracer_provider:
             headers:
               - name: header1234
                 value: "1234"
-    - batch:
-        exporter:
-          zipkin:
-            endpoint: http://localhost:9411/zipkin
 
     - batch:
         exporter:

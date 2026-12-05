@@ -58,7 +58,7 @@ internal sealed class MockOpAmpServer : IDisposable
 
     public void Expect(Func<AgentToServer, bool>? predicate = null, string? description = null)
     {
-        predicate ??= x => true;
+        predicate ??= _ => true;
 
         _expectations.Add(new Expectation(predicate, description));
     }
