@@ -25,30 +25,55 @@ inline bool IsValidThreadHandle(HANDLE h) noexcept
     return h != nullptr && h != INVALID_HANDLE_VALUE;
 }
 
+struct ThreadOperations
+{
+    decltype(&::OpenThread)       open       = ::OpenThread;
+    decltype(&::CloseHandle)      close      = ::CloseHandle;
+    decltype(&::SuspendThread)    suspend    = ::SuspendThread;
+    decltype(&::ResumeThread)     resume     = ::ResumeThread;
+    decltype(&::GetThreadContext) getContext = ::GetThreadContext;
+};
 
-/// @brief RAII guard for Win32 SuspendThread / ResumeThread.
-/// Opens the thread handle, suspends on construction, resumes on destruction.
-/// Move-only to prevent double-resume.
-class ScopedThreadSuspend
+// Handle ownership outlives the thread suspension that uses it.
+class ThreadHandle
 {
 public:
-    explicit ScopedThreadSuspend(DWORD nativeThreadId);
-    ~ScopedThreadSuspend();
-    ScopedThreadSuspend(const ScopedThreadSuspend&)            = delete;
-    ScopedThreadSuspend& operator=(const ScopedThreadSuspend&) = delete;
-    ScopedThreadSuspend(ScopedThreadSuspend&&) noexcept;
-    ScopedThreadSuspend& operator=(ScopedThreadSuspend&&) noexcept;
+    explicit ThreadHandle(const ThreadOperations& operations) noexcept;
+    ~ThreadHandle() noexcept;
+    ThreadHandle(const ThreadHandle&)            = delete;
+    ThreadHandle& operator=(const ThreadHandle&) = delete;
+    ThreadHandle(ThreadHandle&& other) noexcept;
+    ThreadHandle& operator=(ThreadHandle&&) = delete;
 
-    bool IsSuspended() const noexcept;
+    bool Open(DWORD nativeThreadId) noexcept;
+    bool Close() noexcept;
 
-    // Captures CONTEXT of the suspended thread. Returns false if not suspended
-    // or if GetThreadContext fails. Safe to call only while guard is live.
+private:
+    friend class ThreadGuard;
+
+    const ThreadOperations& operations_;
+    HANDLE                  handle_ = nullptr;
+};
+
+// Borrows an open handle and owns exactly one increment of its suspend count.
+class ThreadGuard
+{
+public:
+    ThreadGuard(const ThreadHandle& thread, bool& resumeFailed) noexcept;
+    ~ThreadGuard() noexcept;
+    ThreadGuard(const ThreadGuard&)            = delete;
+    ThreadGuard& operator=(const ThreadGuard&) = delete;
+
+    bool IsAcquired() const noexcept
+    {
+        return suspended_;
+    }
     bool GetContext(CONTEXT& ctx) const noexcept;
 
 private:
-
-    HANDLE threadHandle_ = nullptr;
-    bool   suspended_    = false;
+    const ThreadHandle& thread_;
+    bool&               resumeFailed_;
+    bool                suspended_;
 };
 
 } // namespace ProfilerStackCapture

@@ -28,6 +28,8 @@ const char* StackWalkGuard::ProbeResultName(ProbeResult result) noexcept
             return "Stopping";
         case ProbeResult::HeapOrStlLockTimeout:
             return "HeapOrStlLockTimeout";
+        case ProbeResult::CloseHandleProbeTimeout:
+            return "CloseHandleProbeTimeout";
         case ProbeResult::CanaryDssTimeout:
             return "CanaryDssTimeout";
 #if defined(_M_AMD64)
@@ -51,6 +53,8 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
     {
         case ProbeStage::HeapOrStlGate:
             return ProbeResult::HeapOrStlLockTimeout;
+        case ProbeStage::CloseHandle:
+            return ProbeResult::CloseHandleProbeTimeout;
         case ProbeStage::CanaryDss:
             return ProbeResult::CanaryDssTimeout;
 #if defined(_M_AMD64)
@@ -71,8 +75,9 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
 
 StackWalkGuard::StackWalkGuard(IProfilerApi*             profilerApi,
                                std::chrono::milliseconds park_timeout,
-                               std::chrono::milliseconds probe_timeout)
-    : api_(profilerApi), park_timeout_(park_timeout), probe_timeout_(probe_timeout)
+                               std::chrono::milliseconds probe_timeout,
+                               ThreadOperations          threadOperations)
+    : api_(profilerApi), park_timeout_(park_timeout), probe_timeout_(probe_timeout), threadOperations_(threadOperations)
 {
     // A native thread entry point must not allow a C++ exception to escape: std::thread
     // converts that into std::terminate. WorkerLoop owns that boundary and publishes
@@ -128,7 +133,7 @@ bool StackWalkGuard::IsIdle() const noexcept
     return state_ == State::Idle;
 }
 
-bool StackWalkGuard::Schedule(const ProbeRequest& req)
+bool StackWalkGuard::Schedule(const ProbeRequest& req, std::chrono::milliseconds waitTimeout)
 {
     std::unique_lock<std::mutex> lk(mutex_);
 
@@ -138,7 +143,7 @@ bool StackWalkGuard::Schedule(const ProbeRequest& req)
     // below. If the worker is still Running (draining an abandoned previous
     // round), park until it reaches Idle or park_timeout_ elapses.
     const bool ready =
-        cv_.wait_for(lk, park_timeout_, [this] { return state_ == State::Idle || state_ == State::Stopping; });
+        cv_.wait_for(lk, waitTimeout, [this] { return state_ == State::Idle || state_ == State::Stopping; });
 
     if (!ready || state_ == State::Stopping)
     {
@@ -164,7 +169,14 @@ bool StackWalkGuard::ScheduleDssProbe(ThreadID canary)
     ProbeRequest req;
     req.kind   = ProbeKind::CanaryDss;
     req.canary = canary;
-    return Schedule(req);
+    return Schedule(req, park_timeout_);
+}
+
+bool StackWalkGuard::ScheduleCloseHandleProbe()
+{
+    ProbeRequest req;
+    req.kind = ProbeKind::CloseHandle;
+    return Schedule(req, std::chrono::milliseconds::zero());
 }
 
 #if defined(_M_AMD64)
@@ -181,7 +193,7 @@ bool StackWalkGuard::ScheduleRtlFrame0Probe(CONTEXT* ctx, continuous_profiler::C
     // early on timeout or shutdown, so the worker must never read caller-owned
     // storage after Schedule returns. The pointers remain commit-only outputs.
     req.staged_ctx = *ctx;
-    return Schedule(req);
+    return Schedule(req, park_timeout_);
 }
 
 StackWalkGuard::ProbeResult StackWalkGuard::AwaitRtlFrame0ProbeResult()
@@ -310,7 +322,9 @@ void StackWalkGuard::WorkerLoopCore()
             state_ = State::Running;
         }
 
-        // COMPULSORY STL gate runs HERE, in WorkerLoop, NOT inside the
+        // CloseHandle is probed first so a blocked CloseHandle fence is
+        // detected as soon as possible after suspension. Other operations
+        // use the compulsory STL gate HERE, in WorkerLoop, NOT inside the
         // per-probe RunXxxChecks functions. Two reasons:
         //   1) MSVC C2712: a function that uses __try / __except cannot
         //      also contain auto objects with non-trivial destructors.
@@ -329,36 +343,44 @@ void StackWalkGuard::WorkerLoopCore()
         //      the target stays suspended.
         // Cooperative: if the orchestrator abandoned us while we were
         // blocked on the heap CS, bail before dispatching the probe.
-        SetStage(ProbeStage::HeapOrStlGate);
-        try
+        bool ok = false;
+        if (req.kind == ProbeKind::CloseHandle)
         {
-            std::vector<int> v{1, 2, 3};
+            ok = RunChecks(req);
         }
-        catch (...)
+        else
         {
+            SetStage(ProbeStage::HeapOrStlGate);
+            try
+            {
+                std::vector<int> v{1, 2, 3};
+            }
+            catch (...)
+            {
+                {
+                    std::lock_guard<std::mutex> lk(mutex_);
+                    // Stop is terminal; exception recovery must never republish Idle.
+                    if (state_ == State::Stopping)
+                        break;
+
+                    result_ = ProbeResult::Failed;
+                    state_  = State::Idle;
+                    SetStage(ProbeStage::None);
+                }
+                cv_.notify_all();
+                continue;
+            }
+
+            bool gateOk;
             {
                 std::lock_guard<std::mutex> lk(mutex_);
-                // Stop is terminal; exception recovery must never republish Idle.
-                if (state_ == State::Stopping)
-                    break;
-
-                result_ = ProbeResult::Failed;
-                state_  = State::Idle;
-                SetStage(ProbeStage::None);
+                gateOk = !abandon_;
             }
-            cv_.notify_all();
-            continue;
-        }
 
-        bool gateOk;
-        {
-            std::lock_guard<std::mutex> lk(mutex_);
-            gateOk = !abandon_;
+            // Dispatch to the request-specific probe iff the STL gate passed.
+            // RunChecks may STAGE outputs into req.staged_* (RtlFrame0).
+            ok = gateOk && RunChecks(req);
         }
-
-        // Dispatch to the request-specific probe iff the STL gate passed.
-        // RunChecks may STAGE outputs into req.staged_* (RtlFrame0).
-        const bool ok = gateOk && RunChecks(req);
 
         // Publish verdict and return to Idle. The commit of staged
         // outputs to caller memory happens HERE, under mutex_, gated on
@@ -395,6 +417,8 @@ bool StackWalkGuard::RunChecks(ProbeRequest& req) noexcept
 {
     switch (req.kind)
     {
+        case ProbeKind::CloseHandle:
+            return RunCloseHandleChecks();
         case ProbeKind::CanaryDss:
             return RunCanaryChecks(req.canary);
 #if defined(_M_AMD64)
@@ -405,6 +429,27 @@ bool StackWalkGuard::RunChecks(ProbeRequest& req) noexcept
         default:
             return false;
     }
+}
+
+bool StackWalkGuard::RunCloseHandleChecks() noexcept
+{
+    SetStage(ProbeStage::CloseHandle);
+
+    if (threadOperations_.open == nullptr || threadOperations_.close == nullptr)
+    {
+        return false;
+    }
+
+    // Use a disposable handle owned by this worker. If the hook's fence is
+    // held by a suspended thread, this call blocks here; the caller times out,
+    // resumes the suspended thread, and the worker can then finish safely.
+    HANDLE probeHandle = threadOperations_.open(THREAD_QUERY_INFORMATION, FALSE, ::GetCurrentThreadId());
+    if (!IsValidThreadHandle(probeHandle))
+    {
+        return false;
+    }
+
+    return threadOperations_.close(probeHandle) != FALSE;
 }
 
 bool StackWalkGuard::RunCanaryChecks(ThreadID canary) noexcept

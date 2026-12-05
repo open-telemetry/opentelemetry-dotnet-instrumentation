@@ -10,20 +10,37 @@
 namespace ProfilerStackCapture
 {
 
-ClrRuntimeCapture::ClrRuntimeCapture(IProfilerApi* profilerApi, std::chrono::milliseconds probeTimeout)
-    : profilerApi_(profilerApi)
 #if defined(_WIN32) && defined(_M_AMD64)
-    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi, probeTimeout, probeTimeout))
+ClrRuntimeCapture::ClrRuntimeCapture(IProfilerApi* profilerApi, std::chrono::milliseconds probeTimeout)
+    : ClrRuntimeCapture(profilerApi, probeTimeout, {})
+{
+}
+
+ClrRuntimeCapture::ClrRuntimeCapture(IProfilerApi*             profilerApi,
+                                     std::chrono::milliseconds probeTimeout,
+                                     const ThreadOperations&   threadOperations)
+    : profilerApi_(profilerApi)
+    , threadOperations_(threadOperations)
+    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi, probeTimeout, probeTimeout, threadOperations))
+#if defined(_M_AMD64)
     , nativeWalk_(std::make_unique<SafeNativeWalkService>(profilerApi))
 #endif
 {
-#if !defined(_WIN32) || !defined(_M_AMD64)
-    (void)probeTimeout;
-#endif
 }
+#else
+ClrRuntimeCapture::ClrRuntimeCapture(IProfilerApi* profilerApi, std::chrono::milliseconds) : profilerApi_(profilerApi)
+{
+}
+#endif
 
 HRESULT ClrRuntimeCapture::SuspendRuntime()
 {
+#if defined(_WIN32) && defined(_M_AMD64)
+    if (resumeFailed_)
+    {
+        return E_FAIL;
+    }
+#endif
     if (profilerApi_ == nullptr)
     {
         return E_FAIL;
@@ -33,8 +50,24 @@ HRESULT ClrRuntimeCapture::SuspendRuntime()
     if (FAILED(hr))
     {
         trace::Logger::Error("[ClrRuntimeCapture] SuspendRuntime failed. HRESULT=", trace::HResultStr(hr));
+        return hr;
     }
-    // No probes here: seedless DSS is fully shielded by SuspendRuntime.
+#if defined(_WIN32) && defined(_M_AMD64)
+    if (!stackWalkGuard_->ScheduleCloseHandleProbe())
+    {
+        ResumeRuntime();
+        return E_FAIL;
+    }
+
+    const StackWalkGuard::ProbeResult probeResult = stackWalkGuard_->AwaitProbeResult();
+    if (probeResult != StackWalkGuard::ProbeResult::Success)
+    {
+        ResumeRuntime();
+        trace::Logger::Debug("[ClrRuntimeCapture] Runtime CloseHandle probe failed: ",
+                             StackWalkGuard::ProbeResultName(probeResult));
+        return E_FAIL;
+    }
+#endif
     return hr;
 }
 
@@ -54,6 +87,9 @@ void ClrRuntimeCapture::ResumeRuntime() noexcept
         return;
     }
     HRESULT hr = profilerApi_->ResumeRuntime();
+#if defined(_WIN32) && defined(_M_AMD64)
+    resumeFailed_ = resumeFailed_ || FAILED(hr);
+#endif
     if (FAILED(hr))
     {
         trace::Logger::Error("[ClrRuntimeCapture] ResumeRuntime failed. HRESULT=", trace::HResultStr(hr));
@@ -88,7 +124,7 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
     }
 
     HRESULT hr = profilerApi_->DoStackSnapshotUnseeded(managedThreadId, clientData);
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) || clientData->cancellationRequested)
     {
         return hr;
     }
@@ -106,16 +142,20 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
         return hr;
     }
 
-    // Caller-site contract:
-    //   ThreadGuard RAII lives inside try. On probe failure, throw
-    //   ProbeResult; stack unwinding destroys ThreadGuard (resumes
-    //   target) BEFORE the catch block executes. The catch block is
-    //   then safe to allocate/log because no thread is suspended.
+    ThreadHandle fallbackHandle(threadOperations_);
+    if (!fallbackHandle.Open(osThreadId))
+        return hr;
+
     try
     {
-        ThreadGuard target(osThreadId);
+        ThreadGuard target(fallbackHandle, resumeFailed_);
         if (!target.IsAcquired())
             throw StackWalkGuard::ProbeResult::Failed;
+
+        if (!stackWalkGuard_->ScheduleCloseHandleProbe())
+            throw StackWalkGuard::ProbeResult::Failed;
+        if (auto result = stackWalkGuard_->AwaitProbeResult(); result != StackWalkGuard::ProbeResult::Success)
+            throw result;
 
         // Capture target CONTEXT locally. Hazard-free: GetThreadContext on a
         // suspended thread acquires no shared CS we care about.
@@ -135,16 +175,19 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
 
         // Target remains suspended for the duration of the walk. ThreadGuard
         // is the suspension contract by construction.
-        return nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
+        hr = nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
     }
     catch (StackWalkGuard::ProbeResult result)
     {
-        // ThreadGuard destroyed by stack unwinding - target resumed.
-        // Safe to allocate and log.
+        clientData->cancellationRequested = true;
         trace::Logger::Debug("[ClrRuntimeCapture] Native walk abandoned. ManagedID=", managedThreadId,
                              ", OsID=", osThreadId, ", Reason=", StackWalkGuard::ProbeResultName(result));
-        return hr;
     }
+    if (resumeFailed_)
+    {
+        clientData->cancellationRequested = true;
+    }
+    return hr;
 #else
     return hr;
 #endif
