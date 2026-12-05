@@ -74,6 +74,14 @@ file-based configuration to include these parameters.
 
 ---
 
+### Exemplars
+
+| Environment variable           | Description                                         |
+| ------------------------------ | --------------------------------------------------- |
+| `OTEL_METRICS_EXEMPLAR_FILTER` | Filter for which measurements can become exemplars. |
+
+---
+
 ### Rule Engine
 
 | Environment variable                   | Description         |

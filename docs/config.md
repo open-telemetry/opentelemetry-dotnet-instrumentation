@@ -373,6 +373,26 @@ for more details.
  Sampling probability, a number in the [0..1] range, e.g. "0.25".
  Default is 1.0.
 
+## Exemplars
+
+Exemplars are sample measurements recorded on metric data points, together with
+the trace and span that were active when each measurement was recorded.
+See [the OpenTelemetry .NET documentation](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/metrics/customizing-the-sdk/README.md#exemplars)
+for more details.
+
+| Environment variable           | Description                                              | Default value | Status                                                                                                                      |
+|--------------------------------|----------------------------------------------------------|---------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `OTEL_METRICS_EXEMPLAR_FILTER` | Filter for which measurements can become exemplars \[1\] | `always_off`  | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
+
+\[1\]: Supported values are:
+
+- `always_off`,
+- `always_on`,
+- `trace_based`: only measurements recorded while a sampled span is active.
+
+The OpenTelemetry .NET SDK defaults to `always_off` for performance reasons;
+the OpenTelemetry specification default is `trace_based`.
+
 ## Exporters
 
 Exporters output the telemetry.
