@@ -3,6 +3,8 @@
 
 using OpenTelemetry.AutoInstrumentation.Configurations;
 using OpenTelemetry.AutoInstrumentation.Configurations.FileBasedConfiguration;
+using OpenTelemetry.Metrics;
+using YamlParser = OpenTelemetry.AutoInstrumentation.Configurations.FileBasedConfiguration.Parser.Parser;
 
 namespace OpenTelemetry.AutoInstrumentation.Tests.Configurations.FileBased;
 
@@ -130,5 +132,80 @@ public class FilebasedMetricsSettingsTests
         Assert.True(settings.MetricsEnabled);
         Assert.Empty(settings.MetricExporters);
         Assert.NotNull(settings.Readers);
+    }
+
+    [Theory]
+    [InlineData(null, ExemplarFilterType.TraceBased)]
+    [InlineData("", ExemplarFilterType.TraceBased)]
+    [InlineData("always_on", ExemplarFilterType.AlwaysOn)]
+    [InlineData("always_off", ExemplarFilterType.AlwaysOff)]
+    [InlineData("trace_based", ExemplarFilterType.TraceBased)]
+    public void LoadFile_SetsExemplarFilter(string? exemplarFilter, ExemplarFilterType expected)
+    {
+        var configuration = new YamlConfiguration
+        {
+            MeterProvider = new MeterProviderConfiguration
+            {
+                ExemplarFilter = exemplarFilter
+            }
+        };
+
+        var settings = new MetricSettings();
+
+        settings.LoadFile(configuration);
+
+        Assert.Equal(expected, settings.ExemplarFilter);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("~")]
+    [InlineData("")]
+    public void LoadFile_ExemplarFilterDefaultsToTraceBased_WhenYamlValueIsNull(string yamlValue)
+    {
+        // fail_fast makes the test fail if a YAML null is treated as an unsupported value.
+        var configuration = YamlParser.ParseYamlContent<YamlConfiguration>(
+            $"fail_fast: true\nmeter_provider:\n  exemplar_filter: {yamlValue}\n");
+
+        var settings = new MetricSettings();
+
+        settings.LoadFile(configuration);
+
+        Assert.Equal(ExemplarFilterType.TraceBased, settings.ExemplarFilter);
+    }
+
+    [Fact]
+    public void LoadFile_ExemplarFilterFallsBackToTraceBased_WhenValueIsNotSupported()
+    {
+        var configuration = new YamlConfiguration
+        {
+            MeterProvider = new MeterProviderConfiguration
+            {
+                ExemplarFilter = "unsupported"
+            }
+        };
+
+        var settings = new MetricSettings();
+
+        settings.LoadFile(configuration);
+
+        Assert.Equal(ExemplarFilterType.TraceBased, settings.ExemplarFilter);
+    }
+
+    [Fact]
+    public void LoadFile_ExemplarFilterThrows_WhenValueIsNotSupportedAndFailFastIsEnabled()
+    {
+        var configuration = new YamlConfiguration
+        {
+            FailFast = true,
+            MeterProvider = new MeterProviderConfiguration
+            {
+                ExemplarFilter = "unsupported"
+            }
+        };
+
+        var settings = new MetricSettings();
+
+        Assert.Throws<NotSupportedException>(() => settings.LoadFile(configuration));
     }
 }

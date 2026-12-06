@@ -149,6 +149,27 @@ public class SmokeTests : TestHelper
 
     [Fact]
     [Trait("Category", "EndToEnd")]
+    public void SubmitMetricsWithTraceBasedExemplarsByDefaultFileBased()
+    {
+        using var collector = new MockMetricsCollector(Output);
+        SetFileBasedExporter(collector);
+        collector.Expect(
+            "MyCompany.MyProduct.MyLibrary",
+            metric => metric.Name == "MyFruitCounter" &&
+                      metric.Sum.DataPoints.Any(dataPoint => dataPoint.Exemplars.Any(exemplar => exemplar.TraceId.Length == 16 && exemplar.SpanId.Length == 8)));
+
+        // Ignored in file-based configuration.
+        SetEnvironmentVariable("OTEL_METRICS_EXEMPLAR_FILTER", "always_off");
+
+        // config-exemplars.yaml omits meter_provider.exemplar_filter, so the schema default trace_based applies.
+        EnableFileBasedConfig("config-exemplars.yaml");
+        RunTestApplication();
+
+        collector.AssertExpectations();
+    }
+
+    [Fact]
+    [Trait("Category", "EndToEnd")]
     public void TracesResource()
     {
         using var collector = new MockSpansCollector(Output);

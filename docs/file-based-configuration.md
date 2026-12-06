@@ -74,14 +74,6 @@ file-based configuration to include these parameters.
 
 ---
 
-### Exemplars
-
-| Environment variable           | Description                                         |
-| ------------------------------ | --------------------------------------------------- |
-| `OTEL_METRICS_EXEMPLAR_FILTER` | Filter for which measurements can become exemplars. |
-
----
-
 ### Rule Engine
 
 | Environment variable                   | Description         |
@@ -293,7 +285,30 @@ meter_provider:
         exporter:
           # Configure exporter to be Prometheus.
           prometheus:
+
+  # Configure the exemplar filter.
+  # Values include: always_on, always_off, trace_based.
+  # If omitted or null, trace_based is used.
+  exemplar_filter: trace_based
 ```
+
+#### Exemplar filter
+
+`meter_provider.exemplar_filter` behaves differently from the
+[`OTEL_METRICS_EXEMPLAR_FILTER`](config.md#exemplars) environment variable:
+
+| Behavior                                                      | Environment variable configuration             | File-based configuration                                                                                                                        |
+| ------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default                                                       | `always_off`                                   | `trace_based`                                                                                                                                   |
+| `OTEL_METRICS_EXEMPLAR_FILTER`                                | Applied                                        | Ignored, unless referenced in the file \[1\]                                                                                                    |
+| `OTEL_DOTNET_EXPERIMENTAL_METRICS_EXEMPLAR_FILTER_HISTOGRAMS` | Applied                                        | Ignored                                                                                                                                         |
+| Letter case                                                   | Not case-sensitive                             | Lowercase values only                                                                                                                           |
+| Unsupported value                                             | Ignored, `always_off` is used                  | An error is logged and `trace_based` is used. With `fail_fast: true`, startup fails                                                             |
+| Exemplar filter set by a plugin                               | Takes precedence over the environment variable | Takes precedence only when set in `AfterConfigureMeterProvider`. A value set in `BeforeConfigureMeterProvider` is replaced by `exemplar_filter` |
+
+\[1\]: For example, `exemplar_filter: ${OTEL_METRICS_EXEMPLAR_FILTER:-trace_based}`.
+Without a fallback, an unset variable results in `trace_based`.
+The variable's value must be lowercase.
 
 ### Logger Provider Configuration
 
