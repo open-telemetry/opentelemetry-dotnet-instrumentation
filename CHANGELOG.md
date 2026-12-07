@@ -19,8 +19,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - File-based configuration uses the `trace_based` exemplar filter when
   `meter_provider.exemplar_filter` is omitted, so measurements recorded in
   sampled spans produce exemplars. `OTEL_METRICS_EXEMPLAR_FILTER` is ignored.
-  Previously, the SDK default `always_off` applied. Set
-  `exemplar_filter: always_off` to keep the previous behavior.
+  Previously, the filter came from `OTEL_METRICS_EXEMPLAR_FILTER`, or was
+  `always_off` when it was unset. Set `exemplar_filter: always_off` to keep
+  the previous default.
 
 #### Dependency updates
 
