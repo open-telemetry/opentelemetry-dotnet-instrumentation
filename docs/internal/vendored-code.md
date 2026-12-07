@@ -21,6 +21,6 @@ To make vendored code fully internal, apply the following changes:
 `YamlDotNet` is needed for file-based configuration.
 
 * Source: <https://github.com/aaubry/YamlDotNet>
-* Version: `18.1.0`
-* Content: Only the `YamlDotNet` folder is added to
-  `src\OpenTelemetry.AutoInstrumentation\Vendors\YamlDotNet`.
+* Version: `18.1.1`
+* Content: C# library sources from the upstream `YamlDotNet` project.
+

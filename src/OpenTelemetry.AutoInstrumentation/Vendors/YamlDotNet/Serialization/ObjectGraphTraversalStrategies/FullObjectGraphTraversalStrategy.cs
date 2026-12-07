@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 using Vendors.YamlDotNet.Core;
@@ -40,6 +41,11 @@ namespace Vendors.YamlDotNet.Serialization.ObjectGraphTraversalStrategies
         private readonly ITypeResolver typeResolver;
         private readonly INamingConvention namingConvention;
         private readonly IObjectFactory objectFactory;
+
+        // The key node emitted for a property is fully determined by the property's (immutable) name,
+        // so cache it per descriptor instead of allocating a fresh ObjectDescriptor for every property
+        // of every object during serialization.
+        private readonly ConcurrentDictionary<IPropertyDescriptor, ObjectDescriptor> keyNodeDescriptors = new ConcurrentDictionary<IPropertyDescriptor, ObjectDescriptor>();
 
         public FullObjectGraphTraversalStrategy(ITypeInspector typeDescriptor, ITypeResolver typeResolver, int maxRecursion,
             INamingConvention namingConvention, IObjectFactory objectFactory)
@@ -151,7 +157,7 @@ namespace Vendors.YamlDotNet.Serialization.ObjectGraphTraversalStrategies
 
                         var nullableUnderlyingType = Nullable.GetUnderlyingType(value.Type);
                         var optionUnderlyingType = nullableUnderlyingType ?? FsharpHelper.GetOptionUnderlyingType(value.Type);
-                        var optionValue = optionUnderlyingType != null ? FsharpHelper.GetValue(value) : null;
+                        var optionValue = nullableUnderlyingType == null && optionUnderlyingType != null ? FsharpHelper.GetValue(value) : null;
 
                         if (nullableUnderlyingType != null)
                         {
@@ -239,13 +245,19 @@ namespace Vendors.YamlDotNet.Serialization.ObjectGraphTraversalStrategies
 
         private void TraverseList<TContext>(IPropertyDescriptor? propertyDescriptor, IObjectDescriptor value, IObjectGraphVisitor<TContext> visitor, TContext context, Stack<ObjectPathSegment> path, ObjectSerializer serializer)
         {
-            var itemType = objectFactory.GetValueType(value.Type);
+            var enumerable = (IEnumerable)value.NonNullValue();
+            if (enumerable is Array array && array.Rank > 1)
+            {
+                enumerable = new ArrayDimension(array);
+            }
+
+            var itemType = enumerable is ArrayDimension dimension ? dimension.ItemType : objectFactory.GetValueType(value.Type);
 
             visitor.VisitSequenceStart(value, itemType, context, serializer);
 
             var index = 0;
 
-            foreach (var item in (IEnumerable)value.NonNullValue())
+            foreach (var item in enumerable)
             {
                 Traverse(propertyDescriptor, index, GetObjectDescriptor(item, itemType), visitor, context, path, serializer);
                 ++index;
@@ -269,7 +281,8 @@ namespace Vendors.YamlDotNet.Serialization.ObjectGraphTraversalStrategies
                 var propertyValue = propertyDescriptor.Read(source);
                 if (visitor.EnterMapping(propertyDescriptor, propertyValue, context, serializer))
                 {
-                    Traverse(null, propertyDescriptor.Name, new ObjectDescriptor(propertyDescriptor.Name, typeof(string), typeof(string), ScalarStyle.Plain), visitor, context, path, serializer);
+                    var keyNode = keyNodeDescriptors.GetOrAdd(propertyDescriptor, static pd => new ObjectDescriptor(pd.Name, typeof(string), typeof(string), ScalarStyle.Plain));
+                    Traverse(null, propertyDescriptor.Name, keyNode, visitor, context, path, serializer);
                     Traverse(propertyDescriptor, propertyDescriptor.Name, propertyValue, visitor, context, path, serializer);
                 }
             }
