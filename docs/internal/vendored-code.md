@@ -23,4 +23,3 @@ To make vendored code fully internal, apply the following changes:
 * Source: <https://github.com/aaubry/YamlDotNet>
 * Version: `18.1.1`
 * Content: C# library sources from the upstream `YamlDotNet` project.
-
