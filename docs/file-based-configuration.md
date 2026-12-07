@@ -217,15 +217,6 @@ tracer_provider:
             # Configuration otlp_grpc is the same as otlp_http.
             # On .NET Framework, the grpc OTLP exporter protocol is not supported.
 
-    # Batch processor for Zipkin
-    # This configuration is deprecated and will be removed in upcoming release.
-    - batch:
-        exporter:
-          zipkin:
-            # Configure endpoint.
-            # If omitted or null, http://localhost:9411/api/v2/spans is used.
-            endpoint: http://localhost:9411/api/v2/spans
-
     # Simple processor for Console
     - simple:
         exporter:

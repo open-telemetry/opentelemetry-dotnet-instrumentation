@@ -12,7 +12,6 @@ using IntegrationTests.Helpers;
 #if NETFRAMEWORK
 using System.Net;
 using System.Net.Http;
-using IntegrationTests.Helpers.Compatibility;
 #endif
 
 namespace IntegrationTests;
@@ -212,81 +211,6 @@ public class SmokeTests : TestHelper
         RunTestApplication();
 
         collector.AssertExpectations();
-    }
-
-    [Fact]
-    [Trait("Category", "EndToEnd")]
-    public void ZipkinExporter()
-    {
-        using var collector = new MockZipkinCollector(Output);
-        collector.Expect(span => span.Name == "SayHello" && span.Tags?.GetValueOrDefault("otel.library.name") == "MyCompany.MyProduct.MyLibrary");
-
-        EnableOnlyHttpClientTraceInstrumentation();
-        SetEnvironmentVariable("OTEL_TRACES_EXPORTER", "zipkin");
-        SetEnvironmentVariable("OTEL_EXPORTER_ZIPKIN_ENDPOINT", $"http://localhost:{collector.Port}/api/v2/spans");
-        SetEnvironmentVariable("OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES", "MyCompany.MyProduct.MyLibrary");
-        SetEnvironmentVariable("LONG_RUNNING", "true");
-
-        using var process = StartTestApplication();
-        using var helper = new ProcessHelper(process);
-
-        try
-        {
-            collector.AssertExpectations();
-        }
-        finally
-        {
-            if (helper.Process != null && !helper.Process.HasExited)
-            {
-                helper.Process.Kill();
-                helper.Process.WaitForExit();
-
-                Output.WriteLine("ProcessId: " + helper.Process.Id);
-                Output.WriteLine("Exit Code: " + helper.Process.ExitCode);
-                Output.WriteResult(helper);
-            }
-        }
-    }
-
-    [Fact]
-    [Trait("Category", "EndToEnd")]
-    public void ZipkinAndOtlpTracesExporter()
-    {
-        using var otlpCollector = new MockSpansCollector(Output);
-        SetExporter(otlpCollector);
-        otlpCollector.Expect("MyCompany.MyProduct.MyLibrary", span => span.Name == "SayHello");
-
-        using var zipkinCollector = new MockZipkinCollector(Output);
-        zipkinCollector.Expect(span => span.Name == "SayHello" && span.Tags?.GetValueOrDefault("otel.library.name") == "MyCompany.MyProduct.MyLibrary");
-
-        EnableOnlyHttpClientTraceInstrumentation();
-
-        SetEnvironmentVariable("OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES", "MyCompany.MyProduct.MyLibrary");
-        SetEnvironmentVariable("OTEL_TRACES_EXPORTER", "otlp,zipkin");
-        SetEnvironmentVariable("OTEL_EXPORTER_ZIPKIN_ENDPOINT", $"http://localhost:{zipkinCollector.Port}/api/v2/spans");
-        SetEnvironmentVariable("LONG_RUNNING", "true");
-
-        using var process = StartTestApplication();
-        using var helper = new ProcessHelper(process);
-
-        try
-        {
-            otlpCollector.AssertExpectations();
-
-            zipkinCollector.AssertExpectations();
-        }
-        finally
-        {
-            if (helper.Process != null && !helper.Process.HasExited)
-            {
-                helper.Process.Kill();
-                helper.Process.WaitForExit();
-
-                Output.WriteLine("ProcessId: " + helper.Process.Id);
-                Output.WriteLine("Exit Code: " + helper.Process.ExitCode);
-                Output.WriteResult(helper);
-            }
-        }
     }
 
 #if NETFRAMEWORK // The test is flaky on Linux and macOS, because of https://github.com/dotnet/runtime/issues/28658#issuecomment-462062760

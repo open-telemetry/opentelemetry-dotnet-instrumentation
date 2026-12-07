@@ -32,7 +32,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
         { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \
@@ -78,7 +77,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
         { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \

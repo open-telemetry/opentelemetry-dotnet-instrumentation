@@ -18,10 +18,4 @@ internal class BatchTracerExporterConfig
     /// </summary>
     [YamlMember(Alias = "otlp_grpc")]
     public OtlpGrpcExporterConfig? OtlpGrpc { get; set; }
-
-    /// <summary>
-    /// Gets or sets the Zipkin exporter configuration.
-    /// </summary>
-    [YamlMember(Alias = "zipkin")]
-    public ZipkinExporterConfig? Zipkin { get; set; }
 }

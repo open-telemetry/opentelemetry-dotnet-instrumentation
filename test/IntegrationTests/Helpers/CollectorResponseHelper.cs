@@ -2,9 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Net;
-#if NETFRAMEWORK
-using System.Text;
-#endif
 using Google.Protobuf;
 
 #if NET
@@ -29,16 +26,6 @@ internal static class CollectorResponseHelper
         ctx.Response.Close();
     }
 
-    public static void GenerateEmptyJsonResponse(this HttpListenerContext ctx)
-    {
-        // NOTE: HttpStreamRequest doesn't support Transfer-Encoding: Chunked
-        // (Setting content-length avoids that)
-        ctx.Response.ContentType = "application/json";
-        var buffer = Encoding.UTF8.GetBytes("{}");
-        ctx.Response.ContentLength64 = buffer.LongLength;
-        ctx.Response.OutputStream.Write(buffer, 0, buffer.Length);
-        ctx.Response.Close();
-    }
 #endif
 
 #if NET
@@ -57,10 +44,5 @@ internal static class CollectorResponseHelper
         await ctx.Response.CompleteAsync().ConfigureAwait(false);
     }
 
-    public static async Task GenerateEmptyJsonResponseAsync(this HttpContext ctx)
-    {
-        ctx.Response.ContentType = "application/json";
-        await ctx.Response.WriteAsync("{}").ConfigureAwait(false);
-    }
 #endif
 }
