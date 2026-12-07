@@ -136,7 +136,6 @@ public class FilebasedMetricsSettingsTests
 
     [Theory]
     [InlineData(null, ExemplarFilterType.TraceBased)]
-    [InlineData("", ExemplarFilterType.TraceBased)]
     [InlineData("always_on", ExemplarFilterType.AlwaysOn)]
     [InlineData("always_off", ExemplarFilterType.AlwaysOff)]
     [InlineData("trace_based", ExemplarFilterType.TraceBased)]
@@ -161,6 +160,7 @@ public class FilebasedMetricsSettingsTests
     [InlineData("null")]
     [InlineData("~")]
     [InlineData("")]
+    [InlineData("${OTEL_DOTNET_AUTO_TESTS_UNSET_EXEMPLAR_FILTER}")]
     public void LoadFile_ExemplarFilterDefaultsToTraceBased_WhenYamlValueIsNull(string yamlValue)
     {
         // fail_fast makes the test fail if a YAML null is treated as an unsupported value.
@@ -174,14 +174,16 @@ public class FilebasedMetricsSettingsTests
         Assert.Equal(ExemplarFilterType.TraceBased, settings.ExemplarFilter);
     }
 
-    [Fact]
-    public void LoadFile_ExemplarFilterFallsBackToTraceBased_WhenValueIsNotSupported()
+    [Theory]
+    [InlineData("unsupported")]
+    [InlineData("ALWAYS_ON")]
+    public void LoadFile_ExemplarFilterFallsBackToTraceBased_WhenValueIsNotSupported(string exemplarFilter)
     {
         var configuration = new YamlConfiguration
         {
             MeterProvider = new MeterProviderConfiguration
             {
-                ExemplarFilter = "unsupported"
+                ExemplarFilter = exemplarFilter
             }
         };
 

@@ -13,11 +13,14 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
 - Added `meter_provider.exemplar_filter` to file-based configuration.
-  When omitted, `trace_based` is used, so file-based configuration collects
-  exemplars for measurements recorded in sampled spans by default.
-  Environment variable configuration defaults to `always_off`.
 
 ### Changed
+
+- File-based configuration uses the `trace_based` exemplar filter when
+  `meter_provider.exemplar_filter` is omitted, so measurements recorded in
+  sampled spans produce exemplars. `OTEL_METRICS_EXEMPLAR_FILTER` is ignored.
+  Previously, the SDK default `always_off` applied. Set
+  `exemplar_filter: always_off` to keep the previous behavior.
 
 #### Dependency updates
 
