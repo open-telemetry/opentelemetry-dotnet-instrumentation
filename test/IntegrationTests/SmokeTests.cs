@@ -130,6 +130,25 @@ public class SmokeTests : TestHelper
 
     [Fact]
     [Trait("Category", "EndToEnd")]
+    public void SubmitMetricsWithTraceBasedExemplars()
+    {
+        using var collector = new MockMetricsCollector(Output);
+        SetExporter(collector);
+        collector.Expect(
+            "MyCompany.MyProduct.MyLibrary",
+            metric => metric.Name == "MyFruitCounter" &&
+                      metric.Sum.DataPoints.Any(dataPoint => dataPoint.Exemplars.Any(exemplar => exemplar.TraceId.Length == 16 && exemplar.SpanId.Length == 8)));
+
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES", "MyCompany.MyProduct.MyLibrary");
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_METRICS_ADDITIONAL_SOURCES", "MyCompany.MyProduct.MyLibrary");
+        SetEnvironmentVariable("OTEL_METRICS_EXEMPLAR_FILTER", "trace_based");
+        RunTestApplication();
+
+        collector.AssertExpectations();
+    }
+
+    [Fact]
+    [Trait("Category", "EndToEnd")]
     public void TracesResource()
     {
         using var collector = new MockSpansCollector(Output);
