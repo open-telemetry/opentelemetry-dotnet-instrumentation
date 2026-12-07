@@ -53,8 +53,8 @@
     <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
     <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
     <PackageVersion Include="Quartz" Version="4.9.2" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.12" />
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.12" />
+    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.13" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.13" />
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageVersion Include="SharpCompress" Version="0.50.12" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
