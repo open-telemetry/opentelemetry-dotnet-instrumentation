@@ -71,46 +71,6 @@ public class FilebasedTracesSettingsTests
                     [
                         new ProcessorConfig
                         {
-                            Batch = new BatchProcessorConfig
-                            {
-                                Exporter = new BatchTracerExporterConfig
-                                {
-                                    OtlpHttp = new OtlpHttpExporterConfig(),
-                                    Zipkin = new ZipkinExporterConfig()
-                                }
-                            },
-                        }
-                    ]
-                }
-            }),
-            new(new YamlConfiguration
-            {
-                TracerProvider = new TracerProviderConfiguration
-                {
-                    Processors =
-                    [
-                        new ProcessorConfig
-                        {
-                            Batch = new BatchProcessorConfig
-                            {
-                                Exporter = new BatchTracerExporterConfig
-                                {
-                                    OtlpGrpc = new OtlpGrpcExporterConfig(),
-                                    Zipkin = new ZipkinExporterConfig()
-                                }
-                            },
-                        }
-                    ]
-                }
-            }),
-            new(new YamlConfiguration
-            {
-                TracerProvider = new TracerProviderConfiguration
-                {
-                    Processors =
-                    [
-                        new ProcessorConfig
-                        {
                             Simple = new SimpleProcessorConfig
                             {
                                 Exporter = new SimpleTracerExporterConfig
@@ -136,26 +96,6 @@ public class FilebasedTracesSettingsTests
                                 Exporter = new SimpleTracerExporterConfig
                                 {
                                     OtlpHttp = new OtlpHttpExporterConfig(),
-                                    Zipkin = new ZipkinExporterConfig()
-                                }
-                            },
-                        }
-                    ]
-                }
-            }),
-            new(new YamlConfiguration
-            {
-                TracerProvider = new TracerProviderConfiguration
-                {
-                    Processors =
-                    [
-                        new ProcessorConfig
-                        {
-                            Simple = new SimpleProcessorConfig
-                            {
-                                Exporter = new SimpleTracerExporterConfig
-                                {
-                                    OtlpHttp = new OtlpHttpExporterConfig(),
                                     Console = new object()
                                 }
                             },
@@ -176,46 +116,6 @@ public class FilebasedTracesSettingsTests
                                 Exporter = new SimpleTracerExporterConfig
                                 {
                                     OtlpGrpc = new OtlpGrpcExporterConfig(),
-                                    Zipkin = new ZipkinExporterConfig()
-                                }
-                            },
-                        }
-                    ]
-                }
-            }),
-            new(new YamlConfiguration
-            {
-                TracerProvider = new TracerProviderConfiguration
-                {
-                    Processors =
-                    [
-                        new ProcessorConfig
-                        {
-                            Simple = new SimpleProcessorConfig
-                            {
-                                Exporter = new SimpleTracerExporterConfig
-                                {
-                                    OtlpGrpc = new OtlpGrpcExporterConfig(),
-                                    Console = new object()
-                                }
-                            },
-                        }
-                    ]
-                }
-            }),
-            new(new YamlConfiguration
-            {
-                TracerProvider = new TracerProviderConfiguration
-                {
-                    Processors =
-                    [
-                        new ProcessorConfig
-                        {
-                            Simple = new SimpleProcessorConfig
-                            {
-                                Exporter = new SimpleTracerExporterConfig
-                                {
-                                    Zipkin = new ZipkinExporterConfig(),
                                     Console = new object()
                                 }
                             },
@@ -239,9 +139,9 @@ public class FilebasedTracesSettingsTests
 
         var exporter2 = new BatchTracerExporterConfig
         {
-            Zipkin = new ZipkinExporterConfig
+            OtlpHttp = new OtlpHttpExporterConfig
             {
-                Endpoint = "http://localhost:9411/"
+                Endpoint = "http://localhost:4318/v1/traces"
             }
         };
 

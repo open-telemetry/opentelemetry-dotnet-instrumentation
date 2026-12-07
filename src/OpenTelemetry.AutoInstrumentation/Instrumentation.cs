@@ -104,7 +104,11 @@ internal static class Instrumentation
             _pluginManager.Initializing();
 
             // Register to shutdown events
+#if NETFRAMEWORK
+            AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+#else
             AppDomain.CurrentDomain.ProcessExit += OnExit;
+#endif
             AppDomain.CurrentDomain.DomainUnload += OnExit;
 
             var profilerEnabled = GeneralSettings.Value.ProfilerEnabled;
@@ -444,6 +448,29 @@ internal static class Instrumentation
             }
         }
     }
+
+#if NETFRAMEWORK
+    private static void OnProcessExit(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (GeneralSettings.IsValueCreated && GeneralSettings.Value.ProfilerEnabled)
+            {
+                // Join the native sampler while it can still make CLR calls. By the time the CLR invokes
+                // the native Shutdown callback, it can park the sampler inside EnumThreads until exit.
+                NativeMethods.ShutdownContinuousProfiler();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Failed to shut down the native continuous profiler at process exit.");
+        }
+        finally
+        {
+            OnExit(sender, e);
+        }
+    }
+#endif
 
     private static void OnExit(object? sender, EventArgs e)
     {

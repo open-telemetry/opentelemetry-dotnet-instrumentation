@@ -19,7 +19,7 @@ public static partial class LibraryVersion
             "TestApplication.Azure",
             [
                 new("12.22.2"),
-                new("12.29.2"),
+                new("12.30.2"),
             ]
         },
         {
@@ -90,8 +90,9 @@ public static partial class LibraryVersion
             "TestApplication.SqlClient.Microsoft",
             [
                 new("5.2.3"),
-                new("6.1.5"),
+                new("6.1.8"),
                 new("7.1.2"),
+                new("8.0.0"),
             ]
         },
         {
@@ -109,7 +110,7 @@ public static partial class LibraryVersion
                 new("3.0.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
                 new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
                 new("3.7.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
-                new("3.14.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
+                new("3.14.1", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
             ]
         },
         {
@@ -130,17 +131,18 @@ public static partial class LibraryVersion
             "TestApplication.Npgsql",
             [
                 new("8.0.9"),
-                new("9.0.4", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("10.0.3", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("9.0.5", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("10.0.4", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("11.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
             "TestApplication.NServiceBus",
             [
-                new("8.2.6"),
-                new("9.2.10", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("10.1.3", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("10.2.9", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("8.2.7"),
+                new("9.2.13", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("10.1.4", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("10.2.10", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -161,9 +163,9 @@ public static partial class LibraryVersion
             "TestApplication.Quartz",
             [
                 new("3.6.0"),
-                new("3.22.10"),
+                new("3.22.12"),
                 new("4.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("4.7.3", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("4.9.2", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -172,7 +174,7 @@ public static partial class LibraryVersion
                 new("5.1.2"),
                 new("6.8.1"),
                 new("7.0.0"),
-                new("7.2.2"),
+                new("7.3.0"),
             ]
         },
         {
@@ -192,7 +194,7 @@ public static partial class LibraryVersion
                 new("3.0.25", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("3.1.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("3.3.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.4.35", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -234,7 +236,7 @@ public static partial class LibraryVersion
             "TestApplication.Wcf.Core",
             [
                 new("1.8.1", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("1.9.1", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("1.9.2", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
     };

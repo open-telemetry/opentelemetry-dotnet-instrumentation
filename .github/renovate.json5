@@ -10,12 +10,76 @@
     'config:best-practices',
     'customManagers:githubActionsVersions',
     'helpers:pinGitHubActionDigestsToSemver',
+    ':enableVulnerabilityAlerts',
   ],
   labels: [
     'dependencies',
   ],
+  osvVulnerabilityAlerts: true,
   prConcurrentLimit: 20,
+  dockerfile: {
+    includePaths: [
+      'docker/**',
+      'test/IntegrationTests/docker/**',
+    ],
+    // Clear the inherited test-directory exclusion for these paths.
+    ignorePaths: [],
+  },
   packageRules: [
+    {
+      description: 'Restrict generated modern .NET dependencies to vulnerability fixes',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'src/OpenTelemetry.AutoInstrumentation.Assemblies/NetCoreTransientDependencies.props',
+      ],
+      // Match OSV's affected version exactly and exclude GitHub's open-ended
+      // alert ranges. OSV restores NuGet versioning when selecting a fix.
+      versioning: 'loose',
+      enabled: false,
+    },
+    {
+      description: 'Skip routine updates for excluded assets and BuildTasks dependencies',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'src/CommonExcludedAssets.Packages.props',
+        'src/BuildTasksDependencies.Packages.props',
+      ],
+      enabled: false,
+    },
+    {
+      description: 'Keep MSBuild test dependencies for net10.0 on 18.9.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/Directory.Packages.props',
+      ],
+      matchPackageNames: [
+        'Microsoft.Build',
+        'Microsoft.Build.Utilities.Core',
+      ],
+      matchCurrentValue: '/^18\\.9\\./',
+      allowedVersions: '/^18\\.9\\./',
+    },
+    {
+      description: 'Keep MSBuild test dependencies for net462 on 15.9.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/Directory.Packages.props',
+      ],
+      matchPackageNames: [
+        'Microsoft.Build',
+        'Microsoft.Build.Utilities.Core',
+      ],
+      matchCurrentValue: '/^15\\.9\\./',
+      allowedVersions: '/^15\\.9\\./',
+    },
     {
       matchFileNames: [
         'docker/debian.dockerfile',
@@ -83,6 +147,90 @@
         'https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu?suite=bionic&components=main&binaryArch=amd64',
       ],
     },
+    {
+      description: 'Keep the Npgsql EF Core provider for net10.0 on 10.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.EntityFrameworkCore.Npgsql/TestApplication.EntityFrameworkCore.Npgsql.csproj',
+      ],
+      matchPackageNames: [
+        'Npgsql.EntityFrameworkCore.PostgreSQL',
+      ],
+      matchCurrentValue: '/^10\\./',
+      allowedVersions: '/^10\\./',
+    },
+    {
+      description: 'Keep the SQLite EF Core provider for net10.0 on 10.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.EntityFrameworkCore/TestApplication.EntityFrameworkCore.csproj',
+      ],
+      matchPackageNames: [
+        'Microsoft.EntityFrameworkCore.Sqlite',
+      ],
+      matchCurrentValue: '/^10\\./',
+      allowedVersions: '/^10\\./',
+    },
+    {
+      description: 'Keep Npgsql for net462 on 8.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.Npgsql/TestApplication.Npgsql.csproj',
+      ],
+      matchPackageNames: [
+        'Npgsql',
+      ],
+      matchCurrentValue: '/^8\\./',
+      allowedVersions: '/^8\\./',
+    },
+    {
+      description: 'Keep NServiceBus for net472 on 8.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.NServiceBus/TestApplication.NServiceBus.csproj',
+      ],
+      matchPackageNames: [
+        'NServiceBus',
+      ],
+      matchCurrentValue: '/^8\\./',
+      allowedVersions: '/^8\\./',
+    },
+    {
+      description: 'Keep Microsoft.Data.Sqlite for net462 on 10.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.Sqlite.Microsoft/TestApplication.Sqlite.Microsoft.csproj',
+      ],
+      matchPackageNames: [
+        'Microsoft.Data.Sqlite',
+      ],
+      matchCurrentValue: '/^10\\./',
+      allowedVersions: '/^10\\./',
+    },
+    {
+      description: 'Keep StackExchange.Redis for net462 on 2.x',
+      matchManagers: [
+        'nuget',
+      ],
+      matchFileNames: [
+        'test/test-applications/integrations/TestApplication.StackExchangeRedis/TestApplication.StackExchangeRedis.csproj',
+      ],
+      matchPackageNames: [
+        'StackExchange.Redis',
+      ],
+      matchCurrentValue: '/^2\\./',
+      allowedVersions: '/^2\\./',
+    },
   ],
   customManagers: [
     {
@@ -109,7 +257,7 @@
       matchStrings: [
         '# renovate:\\s*datasource=(?<datasource>repology)\\s+depName=(?<depName>[^\\s]+)\\s*\\r?\\n\\s*ARG\\s+[A-Z0-9_]+_VERSION=(?<currentValue>[^\\s]+)',
       ],
-      packageNameTemplate: 'alpine_3_23/{{{depName}}}',
+      packageNameTemplate: 'alpine_3_24/{{{depName}}}',
       versioningTemplate: 'apk',
     },
     {
@@ -152,6 +300,19 @@
       ],
       extractVersionTemplate: '^(?<version>\\d+\\.\\d+\\.\\d+)$',
       versioningTemplate: 'semver',
+    },
+    {
+      customType: 'regex',
+      description: [
+        'Update the clang-tools release used for native formatting',
+      ],
+      managerFilePatterns: [
+        '/^scripts/download-clang-tools\\.sh$/',
+      ],
+      matchStrings: [
+        'CLANG_TOOLS_REPO=(?<depName>[^\\s]+)\\s*\\r?\\n\\s*# renovate:\\s*datasource=(?<datasource>github-releases)\\s*\\r?\\n\\s*CLANG_TOOLS_RELEASE=(?<currentValue>[^\\s]+)',
+      ],
+      versioningTemplate: 'regex:^llvm-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<build>\\d+))?$',
     },
   ],
 }

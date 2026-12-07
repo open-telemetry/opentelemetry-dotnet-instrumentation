@@ -1,7 +1,7 @@
 version: "2"
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     volumes:
       - ./otel-config.yaml:/etc/otel/config.yaml
       - ./log:/log/otel
@@ -13,7 +13,6 @@ services:
       - "4318:4318"   # OTLP HTTP/protobuf receiver
       - "8888:8888"   # Prometheus metrics scrape endpoint with collector telemetry
       - "8889:8889"   # Prometheus metrics exporter (scrape endpoint)
-      - "9411:9411"   # Zipkin receiver
       - "13133:13133" # health_check extension
       - "55679:55679" # ZPages extension
     depends_on:

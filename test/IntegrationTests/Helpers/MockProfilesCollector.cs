@@ -53,7 +53,7 @@ internal sealed class MockProfilesCollector : IDisposable
 
     public void Expect(Func<ExportProfilesServiceRequest, bool>? predicate = null, string? description = null)
     {
-        predicate ??= x => true;
+        predicate ??= _ => true;
 
         _expectations.Add(new Expectation(predicate, description));
     }

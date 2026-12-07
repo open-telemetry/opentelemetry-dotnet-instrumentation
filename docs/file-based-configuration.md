@@ -209,15 +209,6 @@ tracer_provider:
             # Configuration otlp_grpc is the same as otlp_http.
             # On .NET Framework, the grpc OTLP exporter protocol is not supported.
 
-    # Batch processor for Zipkin
-    # This configuration is deprecated and will be removed in upcoming release.
-    - batch:
-        exporter:
-          zipkin:
-            # Configure endpoint.
-            # If omitted or null, http://localhost:9411/api/v2/spans is used.
-            endpoint: http://localhost:9411/api/v2/spans
-
     # Simple processor for Console
     - simple:
         exporter:
@@ -572,7 +563,7 @@ instrumentation/development:
         # Default is false
         set_document: false
       npgsql:
-        # Whether the Npgsql instrumentation propagates the W3C traceparent through PostgreSQL application_name for non-multiplexed commands and Npgsql 10 COPY operations.
+        # Whether the Npgsql instrumentation propagates the W3C traceparent through PostgreSQL application_name for non-multiplexed commands and Npgsql 10+ COPY operations.
         # This adds one database round trip per traced operation. Multiplexed connectors are safely skipped because application_name is physical-session state.
         # Cleanup resets application_name to the session default configured when the connection was opened; a value assigned later with SET is not preserved.
         # Default is false

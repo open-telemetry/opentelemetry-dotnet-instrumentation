@@ -32,7 +32,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
         { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \
@@ -42,7 +41,7 @@
         { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
         { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
-        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1611} }, \
+        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
         { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
         { _W("OpenTelemetry.Resources.Container"), {1, 21, 0, 1618} }, \
@@ -78,7 +77,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
         { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \
@@ -88,7 +86,7 @@
         { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
         { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
-        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1611} }, \
+        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
         { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
         { _W("OpenTelemetry.Resources.Container"), {1, 21, 0, 1618} }, \
