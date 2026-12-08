@@ -75,8 +75,14 @@ internal sealed class ProcessContextPropagation
             context = _mode == ProcessContextExtractionMode.Parent ? _incoming.ActivityContext : default;
         }
 
-        // Clear fields that a propagator may omit (for example, empty tracestate/baggage).
-        // Otherwise an inherited startup value can disagree with the active context.
+        var injectedFields = new Dictionary<string, string?>(StringComparer.Ordinal);
+        _propagator.Inject<IDictionary<string, string?>>(new PropagationContext(context, Baggage.Current), injectedFields, EnvironmentCarrier.Set);
+        if (injectedFields.Count == 0)
+        {
+            return;
+        }
+
+        // Clear stale values for fields that the propagator did not emit with this context.
         if (_propagator.Fields is { } fields)
         {
             foreach (var field in fields)
@@ -85,7 +91,10 @@ internal sealed class ProcessContextPropagation
             }
         }
 
-        _propagator.Inject(new PropagationContext(context, Baggage.Current), environment, EnvironmentCarrier.Set);
+        foreach (var field in injectedFields)
+        {
+            environment[field.Key] = field.Value;
+        }
     }
 
     private static IEnumerable<ActivityLink> AppendIncomingLink(IEnumerable<ActivityLink> links, ActivityContext incoming)

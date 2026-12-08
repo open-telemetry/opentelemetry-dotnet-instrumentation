@@ -113,13 +113,15 @@ the five-argument `Process.StartCore` overload with explicit handles on .NET 11,
 and `Process.StartWithCreateProcess(ProcessStartInfo)` on .NET Framework.
 
 Injection uses the current context at each process launch, without creating a
-process span. It replaces the configured propagator's fields in a copy of the
-child environment, preserving the parent environment and the original
+process span. When the configured propagator emits any fields, injection clears
+its reported fields from a copy of the child environment and adds the emitted
+fields. When it emits no fields, the child receives the environment supplied by
+the application. Injection preserves the parent environment and the original
 `ProcessStartInfo`.
 
-Without an active span, `parent` mode forwards the valid startup trace context;
-other modes omit trace context. When the configured propagators support baggage,
-injection uses live ambient baggage, including changes made by the application.
+Without an active span, only `parent` mode can inject trace context from a valid
+startup context. When the configured propagators support baggage, injection uses
+live ambient baggage, including changes made by the application.
 
 ## Propagators and environment variable names
 

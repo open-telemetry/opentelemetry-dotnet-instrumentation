@@ -278,19 +278,112 @@ public class ProcessContextPropagationTests
     [InlineData((int)ProcessContextExtractionMode.Parent, true)]
     [InlineData((int)ProcessContextExtractionMode.Link, false)]
     [InlineData((int)ProcessContextExtractionMode.None, false)]
-    public void InjectionWithoutAnActivityForwardsIncomingContextOnlyInParentMode(int mode, bool forwards)
+    public void InjectionWithoutAnActivityPreservesTheEnvironmentUnlessItForwardsIncomingContext(int mode, bool forwards)
     {
+        const string suppliedTraceParent = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01";
         var propagation = CreatePropagation((ProcessContextExtractionMode)mode);
-        var environment = new Dictionary<string, string?> { ["TRACEPARENT"] = "stale" };
+        var environment = new Dictionary<string, string?>
+        {
+            ["TRACEPARENT"] = suppliedTraceParent,
+            ["TRACESTATE"] = "supplied=state",
+            ["BAGGAGE"] = "supplied=baggage",
+            ["CUSTOM"] = "untouched"
+        };
 
         propagation.InjectEnvironment(environment);
 
-        Assert.Equal(forwards, environment.ContainsKey("TRACEPARENT"));
+        Assert.Equal(forwards ? TraceParent : suppliedTraceParent, environment["TRACEPARENT"]);
+        Assert.Equal(forwards ? TraceState : "supplied=state", environment["TRACESTATE"]);
         if (forwards)
         {
-            Assert.Equal(TraceParent, environment["TRACEPARENT"]);
-            Assert.Equal(TraceState, environment["TRACESTATE"]);
+            Assert.False(environment.ContainsKey("BAGGAGE"));
         }
+        else
+        {
+            Assert.Equal("supplied=baggage", environment["BAGGAGE"]);
+        }
+
+        Assert.Equal("untouched", environment["CUSTOM"]);
+    }
+
+    [Fact]
+    public void BaggageOnlyInjectionClearsStaleTraceFields()
+    {
+        var previousBaggage = Baggage.Current;
+        try
+        {
+            Baggage.Current = Baggage.Create(new Dictionary<string, string> { ["live"] = "baggage" });
+            var propagation = CreatePropagation(ProcessContextExtractionMode.None);
+            var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["traceparent"] = TraceParent,
+                ["tracestate"] = TraceState,
+                ["baggage"] = "stale=baggage",
+                ["CUSTOM"] = "untouched"
+            };
+
+            propagation.InjectEnvironment(environment);
+
+            Assert.False(environment.ContainsKey("TRACEPARENT"));
+            Assert.False(environment.ContainsKey("TRACESTATE"));
+            Assert.Equal("live=baggage", environment["BAGGAGE"]);
+            Assert.Equal("untouched", environment["CUSTOM"]);
+        }
+        finally
+        {
+            Baggage.Current = previousBaggage;
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("supplied=baggage")]
+    public void TraceOnlyPropagatorDoesNotInjectAmbientBaggage(string? suppliedBaggage)
+    {
+        var previousBaggage = Baggage.Current;
+        try
+        {
+            Baggage.Current = Baggage.Create(new Dictionary<string, string> { ["live"] = "baggage" });
+            using var activity = new Activity("active");
+            activity.SetIdFormat(ActivityIdFormat.W3C).Start();
+            var environment = new Dictionary<string, string?>();
+            if (suppliedBaggage is not null)
+            {
+                environment["BAGGAGE"] = suppliedBaggage;
+            }
+
+            var propagation = new ProcessContextPropagation(ProcessContextExtractionMode.None, new TraceContextPropagator(), environment);
+
+            propagation.InjectEnvironment(environment);
+
+            Assert.Equal(activity.Id, environment["TRACEPARENT"]);
+            Assert.Equal(suppliedBaggage is not null, environment.TryGetValue("BAGGAGE", out var baggage));
+            Assert.Equal(suppliedBaggage, baggage);
+        }
+        finally
+        {
+            Baggage.Current = previousBaggage;
+        }
+    }
+
+    [Fact]
+    public void CustomPropagatorCanEmitFieldsWithoutAnActiveSpanOrBaggage()
+    {
+        var propagator = new CustomPropagator();
+        var environment = new Dictionary<string, string?>
+        {
+            ["X_CUSTOM"] = "old",
+            ["X_OPTIONAL"] = "stale",
+            ["CUSTOM"] = "untouched"
+        };
+        var propagation = new ProcessContextPropagation(ProcessContextExtractionMode.None, propagator, environment);
+
+        propagation.InjectEnvironment(environment);
+
+        Assert.Equal(1, propagator.InjectionCount);
+        Assert.Equal("last", environment["X_CUSTOM"]);
+        Assert.False(environment.ContainsKey("X_OPTIONAL"));
+        Assert.Equal("untouched", environment["CUSTOM"]);
     }
 
     [Fact]
@@ -316,5 +409,24 @@ public class ProcessContextPropagationTests
         var environment = new Dictionary<string, string?> { ["TRACEPARENT"] = TraceParent, ["TRACESTATE"] = TraceState, ["BAGGAGE"] = baggage };
         var propagator = new CompositeTextMapPropagator([new TraceContextPropagator(), new BaggagePropagator()]);
         return new ProcessContextPropagation(mode, propagator, environment);
+    }
+
+    private sealed class CustomPropagator : TextMapPropagator
+    {
+        public override ISet<string> Fields { get; } = new HashSet<string>(StringComparer.Ordinal) { "x-custom", "x-optional" };
+
+        public int InjectionCount { get; private set; }
+
+        public override void Inject<T>(PropagationContext context, T carrier, Action<T, string, string> setter)
+        {
+            InjectionCount++;
+            setter(carrier, "x-custom", "first");
+            setter(carrier, "X_CUSTOM", "last");
+        }
+
+        public override PropagationContext Extract<T>(PropagationContext context, T carrier, Func<T, string, IEnumerable<string>?> getter)
+        {
+            return context;
+        }
     }
 }
