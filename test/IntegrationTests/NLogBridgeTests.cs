@@ -99,6 +99,12 @@ public class NLogBridgeTests : TestHelper
             logRecord.Attributes.Count == 4,
             "Expected record with the argument replacing the application property.");
 
+        // NLog 6 on .NET pre-formats an object argument, so the body differs by version and the key identifies the record
+        collector.Expect(
+            logRecord =>
+            VerifyStringAttribute(logRecord, "test_template_key", "test_template_value"),
+            "Expected record with the template property.");
+
         collector.Expect(
             logRecord =>
             VerifyBody(logRecord, "{0} with an application property") &&
@@ -144,6 +150,12 @@ public class NLogBridgeTests : TestHelper
             VerifyStringAttribute(logRecord, "RenderedMessage", "Application property") &&
             logRecord.Attributes.Count == 1,
             "Expected plain record with the application property.");
+
+        // NLog 6 on .NET pre-formats an object argument, so the body differs by version and the key identifies the record
+        collector.Expect(
+            logRecord =>
+            VerifyStringAttribute(logRecord, "test_template_key", "test_template_value"),
+            "Expected record with the template property.");
 
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_NLOG_BRIDGE", "true");

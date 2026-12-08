@@ -81,6 +81,8 @@ internal static class Program
 
         log.WithProperty("1", "Application property").ForInfoEvent().Message("{0} {1} with numeric properties", "Formatted", "Formatted").Property("0", "Application property").Property("00", "Application property").Property("2", "Application property").Log();
 
+        log.Info("Message with a template property {test_template_key}", new TemplateValue());
+
         log.ForInfoEvent().Message("{0} with an application property", "Formatted").Property("RenderedMessage", "Application property").Property("renderedmessage", "Application property").Log();
         log.ForInfoEvent().Message("Plain with an application property").Property("RenderedMessage", "Application property").Log();
     }
@@ -109,5 +111,10 @@ internal static class Program
 
     private sealed class CustomLogger : Logger
     {
+    }
+
+    private sealed class TemplateValue
+    {
+        public override string ToString() => "test_template_value";
     }
 }
