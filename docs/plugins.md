@@ -135,14 +135,14 @@ public class MyLoggerProviderPlugin : IPlugin, ILoggerProviderPlugin
     {
     }
 
-    public void LoggerProviderInitialized(LoggerProvider loggerProvider)
+    public void CaptureLoggerProvider(LoggerProvider loggerProvider)
     {
         // Store the provider and use it later, for example to call ForceFlush.
     }
 }
 ```
 
-`LoggerProviderInitialized` is called on every configured plugin implementing
+`CaptureLoggerProvider` is called on every configured plugin implementing
 `ILoggerProviderPlugin`, once for each logger provider built by automatic
 instrumentation:
 
@@ -157,7 +157,7 @@ it has no processors yet, so calling `ForceFlush` or configuring it in the
 callback has no effect. Store the provider and use it later. If the build
 fails, the provider is disposed. The callback must return promptly and must
 not resolve services. A provider can be disposed by the application while the
-plugin still holds it. Exceptions thrown by `LoggerProviderInitialized` are
+plugin still holds it. Exceptions thrown by `CaptureLoggerProvider` are
 logged and do not stop other plugins from being called.
 
 ## Signal options customization

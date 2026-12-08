@@ -20,5 +20,5 @@ public interface ILoggerProviderPlugin
     /// is being built. Store the provider and use it later.
     /// </remarks>
     /// <param name="loggerProvider">The logger provider.</param>
-    void LoggerProviderInitialized(LoggerProvider loggerProvider);
+    void CaptureLoggerProvider(LoggerProvider loggerProvider);
 }

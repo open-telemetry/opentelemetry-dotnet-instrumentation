@@ -22,13 +22,14 @@ public class PluginsTests : TestHelper
     public void InitPlugin()
     {
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_PLUGINS", "TestApplication.Plugins.Plugin, TestApplication.Plugins, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
+        EnableBytecodeInstrumentation();
 
         var (standardOutput, _, _) = RunTestApplication();
 
         Assert.Contains(PluginInitPattern, standardOutput, StringComparison.Ordinal);
         Assert.Contains(PluginInitDonePattern, standardOutput, StringComparison.Ordinal);
 #if NET
-        Assert.Contains("Plugin.LoggerProviderInitialized() invoked.", standardOutput, StringComparison.Ordinal);
+        Assert.Contains("Plugin.CaptureLoggerProvider() invoked.", standardOutput, StringComparison.Ordinal);
 #endif
     }
 

@@ -52,11 +52,11 @@ public partial class Plugin : IPlugin, ITelemetryPlugin, ILoggerProviderPlugin
         Console.WriteLine($"{nameof(Plugin)}.{nameof(MeterProviderInitialized)}() invoked.");
     }
 
-    public void LoggerProviderInitialized(LoggerProvider loggerProvider)
+    public void CaptureLoggerProvider(LoggerProvider loggerProvider)
     {
         ThrowIfMissing(loggerProvider);
 
-        Console.WriteLine($"{nameof(Plugin)}.{nameof(LoggerProviderInitialized)}() invoked.");
+        Console.WriteLine($"{nameof(Plugin)}.{nameof(CaptureLoggerProvider)}() invoked.");
     }
 
     public TracerProviderBuilder AfterConfigureTracerProvider(TracerProviderBuilder builder)

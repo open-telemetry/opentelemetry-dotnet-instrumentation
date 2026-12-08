@@ -191,26 +191,26 @@ public class PluginManagerTests
         Assert.True(plugin.IsInitializingCalled);
         Assert.True(plugin.IsTracerProviderInitializedCalled);
         Assert.True(plugin.IsMeterProviderInitializedCalled);
-        Assert.True(plugin.IsLoggerProviderInitializedCalled);
+        Assert.True(plugin.IsCaptureLoggerProviderCalled);
         Assert.True(plugin.IsInitializedCalled);
     }
 
     [Fact]
-    public void LoggerProviderInitializedExceptionDoesNotStopOtherPlugins()
+    public void CaptureLoggerProviderExceptionDoesNotStopOtherPlugins()
     {
-        var settings = GetSettings($"{typeof(PluginWithThrowingLoggerProviderInitialized).AssemblyQualifiedName}:{typeof(MockPlugin).AssemblyQualifiedName}");
+        var settings = GetSettings($"{typeof(PluginWithThrowingCaptureLoggerProvider).AssemblyQualifiedName}:{typeof(MockPlugin).AssemblyQualifiedName}");
         var pluginManager = new PluginManager(settings);
         var loggerProviderMock = Substitute.For<LoggerProvider>();
 
         Assert.Null(Record.Exception(() => pluginManager.InitializedProvider(loggerProviderMock)));
 
         var plugin = (MockPlugin)pluginManager.Plugins.Single(x => x.Type == typeof(MockPlugin)).Instance;
-        Assert.True(plugin.IsLoggerProviderInitializedCalled);
+        Assert.True(plugin.IsCaptureLoggerProviderCalled);
     }
 
 #if NET
     [Fact]
-    public void LoggerProviderInitializedIsCalledWhenLoggingBuilderProviderIsBuilt()
+    public void CaptureLoggerProviderIsCalledWhenLoggingBuilderProviderIsBuilt()
     {
         var pluginManager = new PluginManager(GetSettings(typeof(MockPlugin).AssemblyQualifiedName!));
         var services = new ServiceCollection();
@@ -222,11 +222,11 @@ public class PluginManagerTests
         var plugin = (MockPlugin)pluginManager.Plugins.Single().Instance;
 
         using var serviceProvider = services.BuildServiceProvider();
-        Assert.False(plugin.IsLoggerProviderInitializedCalled);
+        Assert.False(plugin.IsCaptureLoggerProviderCalled);
 
         _ = serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Test");
 
-        Assert.True(plugin.IsLoggerProviderInitializedCalled);
+        Assert.True(plugin.IsCaptureLoggerProviderCalled);
     }
 #endif
 
@@ -297,7 +297,7 @@ public class PluginManagerTests
 
         public bool IsMeterProviderInitializedCalled { get; private set; }
 
-        public bool IsLoggerProviderInitializedCalled { get; private set; }
+        public bool IsCaptureLoggerProviderCalled { get; private set; }
 
         public void Initializing()
         {
@@ -339,14 +339,14 @@ public class PluginManagerTests
             IsMeterProviderInitializedCalled = true;
         }
 
-        public void LoggerProviderInitialized(LoggerProvider loggerProvider)
+        public void CaptureLoggerProvider(LoggerProvider loggerProvider)
         {
-            if (IsLoggerProviderInitializedCalled)
+            if (IsCaptureLoggerProviderCalled)
             {
                 throw new InvalidOperationException("Already called");
             }
 
-            IsLoggerProviderInitializedCalled = true;
+            IsCaptureLoggerProviderCalled = true;
         }
 
 #pragma warning disable CA1822 // Mark members as static. It is needed for plugin purposes.
@@ -502,7 +502,7 @@ public class PluginManagerTests
 
 #pragma warning disable CA1515 // Consider making public types internal. Needed for plugin purposes.
 #pragma warning disable CA1034 // Nested types should not be visible. It is used only for test purposes.
-    public class PluginWithThrowingLoggerProviderInitialized : IPlugin, ILoggerProviderPlugin
+    public class PluginWithThrowingCaptureLoggerProvider : IPlugin, ILoggerProviderPlugin
 #pragma warning restore CA1034 // Nested types should not be visible. It is used only for test purposes.
 #pragma warning restore CA1515 // Consider making public types internal. Needed for plugin purposes.
     {
@@ -514,7 +514,7 @@ public class PluginManagerTests
         {
         }
 
-        public void LoggerProviderInitialized(LoggerProvider loggerProvider)
+        public void CaptureLoggerProvider(LoggerProvider loggerProvider)
         {
             throw new InvalidOperationException("Plugin callback failed.");
         }

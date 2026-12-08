@@ -131,11 +131,11 @@ internal partial class PluginManager
         {
             try
             {
-                plugin.LoggerProviderInitialized(loggerProvider);
+                plugin.CaptureLoggerProvider(loggerProvider);
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Plugin '{0}' failed in {1}.", plugin.GetType().FullName, nameof(ILoggerProviderPlugin.LoggerProviderInitialized));
+                Logger.Error(ex, "Plugin '{0}' failed in {1}.", plugin.GetType().FullName, nameof(ILoggerProviderPlugin.CaptureLoggerProvider));
             }
         });
     }
