@@ -94,8 +94,11 @@ internal static partial class DuckType
 
         var targetMethodsDefinitions = GetMethods(targetType);
 
-        // These are the methods that we can attempt to duck type
-        var allTargetMethods = targetType.GetMethods(DuckAttribute.DefaultFlags);
+        // These are the methods that we can attempt to duck type.
+        // Type.GetMethods() on an interface only returns the methods declared directly on it, so methods
+        // inherited from base interfaces would never be candidates. For interfaces reuse the flattened list
+        // above. For classes and structs that list only has abstract and virtual methods, so keep GetMethods().
+        IEnumerable<MethodInfo> allTargetMethods = targetType.IsInterface ? targetMethodsDefinitions : targetType.GetMethods(DuckAttribute.DefaultFlags);
 
         foreach (var method in targetMethodsDefinitions)
         {
