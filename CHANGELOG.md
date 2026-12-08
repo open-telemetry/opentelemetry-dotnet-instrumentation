@@ -12,11 +12,13 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Added trace context propagation support for Npgsql 11.
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
-- Opt-in `messaging.rabbitmq.vhost.name` and `messaging.rabbitmq.cluster.name`
-  span attributes for RabbitMQ instrumentation, disabled by default. Enable via
-  `OTEL_DOTNET_AUTO_RABBITMQ_CAPTURE_VHOST_AND_CLUSTER_NAME=true`. Neither
-  attribute is part of the messaging semantic conventions yet
-  ([open-telemetry/semantic-conventions#3997](https://github.com/open-telemetry/semantic-conventions/issues/3997)).
+- Opt-in `rabbitmq.vhost.name` and `rabbitmq.cluster.name` span attributes
+  for RabbitMQ instrumentation of the `RabbitMQ.Client` 5.x and 6.x versions,
+  disabled by default. Enable via
+  `OTEL_DOTNET_AUTO_RABBITMQ_CAPTURE_VHOST_AND_CLUSTER_NAME=true`. Both attributes
+  are defined in the messaging semantic conventions
+  ([open-telemetry/semantic-conventions#4004](https://github.com/open-telemetry/semantic-conventions/pull/4004))
+  but are still at development stability.
 
 ### Changed
 

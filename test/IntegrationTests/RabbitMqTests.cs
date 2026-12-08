@@ -22,8 +22,8 @@ public class RabbitMqTests : TestHelper
     private const string RabbitMqDeliveryTagAttributeName = "messaging.rabbitmq.delivery_tag";
 
     // Opt-in RabbitMQ attributes, disabled by default (OTEL_DOTNET_AUTO_RABBITMQ_CAPTURE_VHOST_AND_CLUSTER_NAME)
-    private const string RabbitMqVirtualHostAttributeName = "messaging.rabbitmq.vhost.name";
-    private const string RabbitMqClusterNameAttributeName = "messaging.rabbitmq.cluster.name";
+    private const string RabbitMqVirtualHostAttributeName = "rabbitmq.vhost.name";
+    private const string RabbitMqClusterNameAttributeName = "rabbitmq.cluster.name";
 
     // Recommended messaging attributes set by the instrumentation
     private const string MessagingBodySizeAttributeName = "messaging.message.body.size";
@@ -70,7 +70,7 @@ public class RabbitMqTests : TestHelper
     [MemberData(nameof(LibraryVersion.RabbitMq), MemberType = typeof(LibraryVersion))]
     public void SubmitsVhostAndClusterNameWhenOptedIn(string packageVersion)
     {
-        // messaging.rabbitmq.vhost.name / messaging.rabbitmq.cluster.name are only
+        // rabbitmq.vhost.name / rabbitmq.cluster.name are only
         // implemented for the legacy (5.x/6.x) bytecode instrumentation.
         Skip.If(!string.IsNullOrEmpty(packageVersion) && Version.Parse(packageVersion) >= new Version(7, 0, 0));
 
