@@ -21,7 +21,7 @@
 
 // Remarks: This file is imported from the SixPack library. This is ok because
 // the copyright holder has agreed to redistribute this file under the license
-// used in Vendors.YamlDotNet.
+// used in YamlDotNet.
 
 using System;
 using System.Globalization;

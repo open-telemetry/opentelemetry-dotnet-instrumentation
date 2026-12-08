@@ -20,7 +20,6 @@ internal sealed class Program
     {
         ConsoleHelper.WriteSplashScreen(args);
         EmitTracesAndLogs();
-        EmitMetrics();
 
         // The "LONG_RUNNING" environment variable is used by tests that access/receive
         // data that takes time to be produced.
@@ -42,6 +41,9 @@ internal sealed class Program
         activity?.SetTag("foo", 1);
         activity?.SetTag("bar", "Hello, World!");
         activity?.SetTag("baz", (int[])[1, 2, 3]);
+
+        // Recorded inside the span so that trace_based exemplars can reference it.
+        EmitMetrics();
 
         using var client = new HttpClient
         {

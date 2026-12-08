@@ -26,6 +26,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Removed
 
+- Remove support for Zipkin exporter. Use OTLP exporter instead.
+
 ### Fixed
 
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
