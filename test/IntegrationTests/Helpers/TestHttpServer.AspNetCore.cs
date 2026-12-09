@@ -19,7 +19,7 @@ namespace IntegrationTests.Helpers;
 
 internal sealed class TestHttpServer : IDisposable
 {
-    public static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultShutdownTimeout = TimeSpan.FromSeconds(5);
 
     private readonly ITestOutputHelper _output;
     private readonly string _name;
@@ -114,7 +114,7 @@ internal sealed class TestHttpServer : IDisposable
         {
             if (!_stopRequested)
             {
-                using var timeout = new CancellationTokenSource(ShutdownTimeout);
+                using var timeout = new CancellationTokenSource(DefaultShutdownTimeout);
                 Stop(timeout.Token);
             }
         }

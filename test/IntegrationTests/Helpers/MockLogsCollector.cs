@@ -16,6 +16,10 @@ namespace IntegrationTests.Helpers;
 
 internal sealed class MockLogsCollector : IDisposable
 {
+#if NET
+    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(10);
+#endif
+
     private readonly ITestOutputHelper _output;
     private readonly TestHttpServer _listener;
     private readonly BlockingCollection<LogRecord> _logs = new(100); // bounded to avoid memory leak
@@ -212,7 +216,7 @@ internal sealed class MockLogsCollector : IDisposable
 #else
     private void Drain()
     {
-        _drainCancellation.CancelAfter(TestHttpServer.ShutdownTimeout);
+        _drainCancellation.CancelAfter(DrainTimeout);
         try
         {
             _listener.Stop(_drainCancellation.Token);
@@ -222,7 +226,7 @@ internal sealed class MockLogsCollector : IDisposable
         }
         catch (OperationCanceledException ex) when (_drainCancellation.IsCancellationRequested)
         {
-            throw new TimeoutException($"The log collector did not drain within {TestHttpServer.ShutdownTimeout.TotalSeconds} seconds.", ex);
+            throw new TimeoutException($"The log collector did not drain within {DrainTimeout.TotalSeconds} seconds.", ex);
         }
         finally
         {
