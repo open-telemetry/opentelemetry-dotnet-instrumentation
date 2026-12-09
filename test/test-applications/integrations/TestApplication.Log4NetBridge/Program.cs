@@ -63,6 +63,21 @@ internal static class Program
 
         var exception = GetException();
         log.Error("Exception occurred", exception);
+
+        log4net.ThreadContext.Properties["exception.message"] = "Application property";
+        log.Error("Exception occurred with an application property", new InvalidOperationException("Example exception for testing"));
+        log.Warn("Application property without an exception");
+        log4net.ThreadContext.Properties.Clear();
+
+        log4net.ThreadContext.Properties["exception.type"] = "Application type";
+        log4net.ThreadContext.Properties["exception.message"] = "Application message";
+        log4net.ThreadContext.Properties["exception.stacktrace"] = "Application stack trace";
+        log.Error("Exception occurred with three application properties", new InvalidOperationException("Example exception for testing"));
+        log4net.ThreadContext.Properties.Clear();
+
+        log4net.ThreadContext.Properties["Exception.Message"] = "Application property";
+        log.Error("Exception occurred with a differently cased application property", new InvalidOperationException("Example exception for testing"));
+        log4net.ThreadContext.Properties.Clear();
     }
 
     private static Exception GetException()
