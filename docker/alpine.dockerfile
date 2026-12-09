@@ -42,7 +42,7 @@ COPY ./scripts/dotnet-install.sh ./dotnet-install.sh
 
 # Install older SDKs using the install script
 RUN chmod +x ./dotnet-install.sh \
-    && ./dotnet-install.sh -v 10.0.404 --install-dir /usr/share/dotnet --no-path \
+    && ./dotnet-install.sh -v 10.0.405 --install-dir /usr/share/dotnet --no-path \
     && rm dotnet-install.sh
 
 WORKDIR /project
