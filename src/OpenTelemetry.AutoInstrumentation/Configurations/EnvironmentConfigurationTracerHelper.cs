@@ -142,11 +142,6 @@ internal static class EnvironmentConfigurationTracerHelper
                             exportersCount++;
                         }
 
-                        if (exporter.Zipkin != null)
-                        {
-                            exportersCount++;
-                        }
-
                         switch (exportersCount)
                         {
                             case 0:
@@ -164,10 +159,6 @@ internal static class EnvironmentConfigurationTracerHelper
                         else if (exporter.OtlpGrpc != null)
                         {
                             builder = Wrappers.AddOtlpGrpcExporter(builder, pluginManager, processor.Batch, exporter.OtlpGrpc);
-                        }
-                        else if (exporter.Zipkin != null)
-                        {
-                            builder = Wrappers.AddZipkinExporter(builder, pluginManager, processor.Batch, exporter.Zipkin);
                         }
                     }
                     else if (processor.Simple != null)
@@ -187,11 +178,6 @@ internal static class EnvironmentConfigurationTracerHelper
                         }
 
                         if (exporter.OtlpGrpc != null)
-                        {
-                            exportersCount++;
-                        }
-
-                        if (exporter.Zipkin != null)
                         {
                             exportersCount++;
                         }
@@ -219,10 +205,6 @@ internal static class EnvironmentConfigurationTracerHelper
                         {
                             builder = Wrappers.AddOtlpGrpcExporter(builder, pluginManager, exporter.OtlpGrpc);
                         }
-                        else if (exporter.Zipkin != null)
-                        {
-                            builder = Wrappers.AddZipkinExporter(builder, pluginManager, exporter.Zipkin);
-                        }
                         else if (exporter.Console != null)
                         {
                             builder = Wrappers.AddConsoleExporter(builder, pluginManager);
@@ -237,7 +219,6 @@ internal static class EnvironmentConfigurationTracerHelper
             {
                 builder = traceExporter switch
                 {
-                    TracesExporter.Zipkin => Wrappers.AddZipkinExporter(builder, pluginManager),
                     TracesExporter.Otlp => Wrappers.AddOtlpExporter(builder, settings, pluginManager),
                     TracesExporter.Console => Wrappers.AddConsoleExporter(builder, pluginManager),
                     _ => throw new ArgumentOutOfRangeException($"Traces exporter '{traceExporter}' is incorrect")
@@ -371,15 +352,6 @@ internal static class EnvironmentConfigurationTracerHelper
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static TracerProviderBuilder AddZipkinExporter(TracerProviderBuilder builder, PluginManager pluginManager)
-        {
-            Logger.Warning("Zipkin exporter is deprecated and it is enabled by the configuration. It will be removed in future versions. Consider migrating to OTLP exporter.");
-#pragma warning disable CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
-            return builder.AddZipkinExporter(pluginManager.ConfigureTracesOptions);
-#pragma warning restore CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
         public static TracerProviderBuilder AddOtlpExporter(TracerProviderBuilder builder, TracerSettings settings, PluginManager pluginManager)
         {
             return builder.AddOtlpExporter(options =>
@@ -419,22 +391,6 @@ internal static class EnvironmentConfigurationTracerHelper
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static TracerProviderBuilder AddZipkinExporter(TracerProviderBuilder builder, PluginManager pluginManager, BatchProcessorConfig batch, ZipkinExporterConfig zipkin)
-        {
-            Logger.Warning("Zipkin exporter is deprecated and it is enabled by the configuration. It will be removed in future versions. Consider migrating to OTLP exporter.");
-#pragma warning disable CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
-            return builder.AddZipkinExporter(options =>
-            {
-                // Copy Auto settings to SDK settings
-                batch?.CopyTo(options.BatchExportProcessorOptions);
-                zipkin?.CopyTo(options);
-
-                pluginManager.ConfigureTracesOptions(options);
-            });
-#pragma warning restore CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
         public static TracerProviderBuilder AddOtlpHttpExporter(TracerProviderBuilder builder, PluginManager pluginManager, OtlpHttpExporterConfig otlpHttp)
         {
             var otlpSettings = new OtlpSettings(OtlpSignalType.Traces, otlpHttp);
@@ -460,22 +416,6 @@ internal static class EnvironmentConfigurationTracerHelper
 
                 pluginManager.ConfigureTracesOptions(options);
             });
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public static TracerProviderBuilder AddZipkinExporter(TracerProviderBuilder builder, PluginManager pluginManager, ZipkinExporterConfig zipkin)
-        {
-            Logger.Warning("Zipkin exporter is deprecated and it is enabled by the configuration. It will be removed in future versions. Consider migrating to OTLP exporter.");
-#pragma warning disable CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
-            return builder.AddZipkinExporter(options =>
-            {
-                // Copy Auto settings to SDK settings
-                options.ExportProcessorType = ExportProcessorType.Simple;
-                zipkin?.CopyTo(options);
-
-                pluginManager.ConfigureTracesOptions(options);
-            });
-#pragma warning restore CS0618 // Type or member is obsolete. Zipkin is deprecated. It should be removed in December 2026.
         }
     }
 }

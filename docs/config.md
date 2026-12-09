@@ -373,17 +373,35 @@ for more details.
  Sampling probability, a number in the [0..1] range, e.g. "0.25".
  Default is 1.0.
 
+## Exemplars
+
+Exemplars are sample measurements recorded on metric data points, together with
+the trace and span that were active when each measurement was recorded.
+See [the OpenTelemetry .NET documentation](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/metrics/customizing-the-sdk/README.md#exemplars)
+for more details.
+
+| Environment variable           | Description                                              | Default value | Status                                                                                                                      |
+|--------------------------------|----------------------------------------------------------|---------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `OTEL_METRICS_EXEMPLAR_FILTER` | Filter for which measurements can become exemplars \[1\] | `always_off`  | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
+
+\[1\]: Supported values are:
+
+- `always_off`,
+- `always_on`,
+- `trace_based`: only measurements recorded while a sampled span is active.
+
+The OpenTelemetry .NET SDK defaults to `always_off` for performance reasons;
+the OpenTelemetry specification default is `trace_based`.
+
 ## Exporters
 
 Exporters output the telemetry.
 
 | Environment variable    | Description                                                                                                                                                                                                                                                                                                    | Default value | Status                                                                                                                      |
 |-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `OTEL_TRACES_EXPORTER`  | Comma-separated list of exporters. Supported options: `otlp`, `zipkin` [1], `console`, `none`. See [the OpenTelemetry specification](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.35.0/specification/configuration/sdk-environment-variables.md#exporter-selection) for more details. | `otlp`        | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
+| `OTEL_TRACES_EXPORTER`  | Comma-separated list of exporters. Supported options: `otlp`, `console`, `none`. See [the OpenTelemetry specification](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.35.0/specification/configuration/sdk-environment-variables.md#exporter-selection) for more details.               | `otlp`        | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
 | `OTEL_METRICS_EXPORTER` | Comma-separated list of exporters. Supported options: `otlp`, `prometheus`, `console`, `none`. See [the OpenTelemetry specification](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.35.0/specification/configuration/sdk-environment-variables.md#exporter-selection) for more details. | `otlp`        | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
 | `OTEL_LOGS_EXPORTER`    | Comma-separated list of exporters. Supported options: `otlp`, `console`, `none`. See [the OpenTelemetry specification](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.35.0/specification/configuration/sdk-environment-variables.md#exporter-selection) for more details.               | `otlp`        | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
-
-**[1]**: `zipkin` is deprecated and will be removed in the upcoming release.
 
 ### Traces exporter
 
@@ -508,21 +526,6 @@ and it caches the responses for 300 milliseconds.
 See the
 [Prometheus Exporter HttpListener documentation](https://github.com/open-telemetry/opentelemetry-dotnet/tree/coreunstable-1.21.0-beta.1/src/OpenTelemetry.Exporter.Prometheus.HttpListener).
 to learn more.
-
-### Zipkin
-
-**Status**: [Deprecated](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md)
-
-To enable the Zipkin exporter, set the `OTEL_TRACES_EXPORTER` environment
-variable to `zipkin`.
-
-To customize the Zipkin exporter using environment variables,
-see the [Zipkin exporter documentation](https://github.com/open-telemetry/opentelemetry-dotnet/tree/core-1.21.0/src/OpenTelemetry.Exporter.Zipkin#configuration-using-environment-variables).
-Important environment variables include:
-
-| Environment variable            | Description | Default value                        | Status                                                                                                                      |
-|---------------------------------|-------------|--------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `OTEL_EXPORTER_ZIPKIN_ENDPOINT` | Zipkin URL  | `http://localhost:9411/api/v2/spans` | [Stable](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/versioning-and-stability.md) |
 
 ## Additional settings
 

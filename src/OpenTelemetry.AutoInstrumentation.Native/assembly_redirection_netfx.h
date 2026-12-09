@@ -31,7 +31,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet"), {1, 21, 0, 1591} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet.TelemetryHttpModule"), {1, 21, 0, 1591} }, \
@@ -180,7 +179,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet"), {1, 21, 0, 1591} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet.TelemetryHttpModule"), {1, 21, 0, 1591} }, \
@@ -328,7 +326,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet"), {1, 21, 0, 1591} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet.TelemetryHttpModule"), {1, 21, 0, 1591} }, \
@@ -394,7 +391,6 @@
         { _W("OpenTelemetry.Exporter.Console"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Exporter.Zipkin"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet"), {1, 21, 0, 1591} }, \
         { _W("OpenTelemetry.Instrumentation.AspNet.TelemetryHttpModule"), {1, 21, 0, 1591} }, \

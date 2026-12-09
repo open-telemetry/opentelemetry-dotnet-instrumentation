@@ -13,7 +13,6 @@ services:
       - "4318:4318"   # OTLP HTTP/protobuf receiver
       - "8888:8888"   # Prometheus metrics scrape endpoint with collector telemetry
       - "8889:8889"   # Prometheus metrics exporter (scrape endpoint)
-      - "9411:9411"   # Zipkin receiver
       - "13133:13133" # health_check extension
       - "55679:55679" # ZPages extension
     depends_on:

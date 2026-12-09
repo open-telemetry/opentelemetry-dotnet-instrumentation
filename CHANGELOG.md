@@ -24,6 +24,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Removed
 
+- Remove support for Zipkin exporter. Use OTLP exporter instead.
+
 ### Fixed
 
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
@@ -42,6 +44,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   attributes when the NLog bridge is enabled. When
   `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is `true`, the rendered
   message takes precedence over a `RenderedMessage` property.
+- Export a single `exception.type`, `exception.message` and
+  `exception.stacktrace` attribute when a log4net event has an exception and a
+  log4net property with the same name. The property takes precedence.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 

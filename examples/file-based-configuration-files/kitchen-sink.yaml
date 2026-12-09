@@ -101,30 +101,6 @@ tracer_provider:
           # If omitted or null, no headers are added.
           headers_list: ${OTEL_EXPORTER_OTLP_TRACES_HEADERS}
 
-    # Batch processor for Zipkin
-    - batch:
-        # Configure delay interval (in milliseconds) between two consecutive exports.
-        # Value must be non-negative.
-        # If omitted or null, 5000 is used.
-        schedule_delay: 5000
-        # Configure maximum allowed time (in milliseconds) to export data. 
-        # Value must be non-negative. A value of 0 indicates no limit (infinity).
-        # If omitted or null, 30000 is used.
-        export_timeout: 30000
-        # Configure maximum queue size. Value must be positive.
-        # If omitted or null, 2048 is used.
-        max_queue_size: 2048
-        # Configure maximum batch size. Value must be positive.
-        # If omitted or null, 512 is used.
-        max_export_batch_size: 512
-        # Configure exporter.
-        exporter:
-          # Configure the Zipkin exporter to enable it.        
-          zipkin:
-            # Configure endpoint.
-            # If omitted or null, http://localhost:9411/api/v2/spans is used.
-            endpoint: http://localhost:9411/api/v2/spans
-
     # Simple processor for OTLP HTTP
     - simple:
       # Configure exporter.
@@ -170,16 +146,6 @@ tracer_provider:
           # The value is a list of comma separated key-value pairs matching the format of OTEL_EXPORTER_OTLP_HEADERS. See https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/protocol/exporter.md#configuration-options for details.
           # If omitted or null, no headers are added.
           headers_list: ${OTEL_EXPORTER_OTLP_TRACES_HEADERS}
-
-    # Simple processor for Zipkin
-    - simple:
-      # Configure exporter.
-      exporter:
-        # Configure the Zipkin exporter to enable it.
-        zipkin:
-          # Configure endpoint, including the trace specific path.
-          # If omitted or null, http://localhost:4317 is used
-          endpoint: http://localhost:4317/v1/traces
 
     # Simple processor for Console
     - simple:

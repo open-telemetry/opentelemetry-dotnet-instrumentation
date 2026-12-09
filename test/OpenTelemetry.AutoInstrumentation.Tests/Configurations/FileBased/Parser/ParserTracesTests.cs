@@ -131,7 +131,7 @@ public class ParserTracesTests
 
         Assert.NotNull(config.TracerProvider);
         Assert.NotNull(config.TracerProvider.Processors);
-        Assert.Equal(4, config.TracerProvider.Processors.Count);
+        Assert.Equal(3, config.TracerProvider.Processors.Count);
 
         var traceBatch = config.TracerProvider.Processors[0].Batch;
         Assert.NotNull(traceBatch);
@@ -154,14 +154,7 @@ public class ParserTracesTests
         Assert.Equal("header1234", traceExporter.Headers[0].Name);
         Assert.Equal("1234", traceExporter.Headers[0].Value);
 
-        var zipkinBatch = config.TracerProvider.Processors[1].Batch;
-        Assert.NotNull(zipkinBatch);
-        Assert.NotNull(zipkinBatch.Exporter);
-        var zipkinExporter = zipkinBatch.Exporter.Zipkin;
-        Assert.NotNull(zipkinExporter);
-        Assert.Equal("http://localhost:9411/zipkin", zipkinExporter.Endpoint);
-
-        var grpcBatch = config.TracerProvider.Processors[2].Batch;
+        var grpcBatch = config.TracerProvider.Processors[1].Batch;
         Assert.NotNull(grpcBatch);
         Assert.NotNull(grpcBatch.Exporter);
         var grpcExporter = grpcBatch.Exporter.OtlpGrpc;
@@ -169,7 +162,7 @@ public class ParserTracesTests
         Assert.Equal("http://localhost:4317", grpcExporter.Endpoint);
         Assert.Equal("none", grpcExporter.Compression);
 
-        var simpleProcessor = config.TracerProvider.Processors[3].Simple;
+        var simpleProcessor = config.TracerProvider.Processors[2].Simple;
         Assert.NotNull(simpleProcessor);
         Assert.NotNull(simpleProcessor.Exporter);
         Assert.NotNull(simpleProcessor.Exporter.Console);

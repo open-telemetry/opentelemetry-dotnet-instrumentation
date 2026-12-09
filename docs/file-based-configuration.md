@@ -74,6 +74,14 @@ file-based configuration to include these parameters.
 
 ---
 
+### Exemplars
+
+| Environment variable           | Description                                         |
+| ------------------------------ | --------------------------------------------------- |
+| `OTEL_METRICS_EXEMPLAR_FILTER` | Filter for which measurements can become exemplars. |
+
+---
+
 ### Rule Engine
 
 | Environment variable                   | Description         |
@@ -208,15 +216,6 @@ tracer_provider:
           otlp_grpc:
             # Configuration otlp_grpc is the same as otlp_http.
             # On .NET Framework, the grpc OTLP exporter protocol is not supported.
-
-    # Batch processor for Zipkin
-    # This configuration is deprecated and will be removed in upcoming release.
-    - batch:
-        exporter:
-          zipkin:
-            # Configure endpoint.
-            # If omitted or null, http://localhost:9411/api/v2/spans is used.
-            endpoint: http://localhost:9411/api/v2/spans
 
     # Simple processor for Console
     - simple:
