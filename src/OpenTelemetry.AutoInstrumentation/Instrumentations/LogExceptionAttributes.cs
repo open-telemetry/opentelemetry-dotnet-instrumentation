@@ -18,7 +18,8 @@ internal static class LogExceptionAttributes
             return properties;
         }
 
-        var merged = properties.ToList();
+        // A bridge that already builds a new list per event hands it over, so it is extended in place instead of copied.
+        var merged = properties as List<KeyValuePair<string, object?>> ?? properties.ToList();
         if (!merged.Exists(property => property.Key is TypeKey or MessageKey or StackTraceKey))
         {
             return merged;
