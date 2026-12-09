@@ -135,11 +135,24 @@ public class FilebasedMetricsSettingsTests
     }
 
     [Theory]
-    [InlineData(null, ExemplarFilterType.TraceBased)]
+    [InlineData("fail_fast: true\nmeter_provider:\n  readers: []\n")]
+    [InlineData("fail_fast: true\n")]
+    public void LoadFile_ExemplarFilterDefaultsToTraceBased_WhenOmitted(string yaml)
+    {
+        var configuration = YamlParser.ParseYamlContent<YamlConfiguration>(yaml);
+
+        var settings = new MetricSettings();
+
+        settings.LoadFile(configuration);
+
+        Assert.Equal(ExemplarFilterType.TraceBased, settings.ExemplarFilter);
+    }
+
+    [Theory]
     [InlineData("always_on", ExemplarFilterType.AlwaysOn)]
     [InlineData("always_off", ExemplarFilterType.AlwaysOff)]
     [InlineData("trace_based", ExemplarFilterType.TraceBased)]
-    public void LoadFile_SetsExemplarFilter(string? exemplarFilter, ExemplarFilterType expected)
+    public void LoadFile_SetsExemplarFilter(string exemplarFilter, ExemplarFilterType expected)
     {
         var configuration = new YamlConfiguration
         {

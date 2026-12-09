@@ -16,5 +16,5 @@ internal class MeterProviderConfiguration
     /// If omitted or null, trace_based is used.
     /// </summary>
     [YamlMember(Alias = "exemplar_filter")]
-    public string? ExemplarFilter { get; set; }
+    public string ExemplarFilter { get; set; } = "trace_based";
 }
