@@ -80,7 +80,7 @@ public class LogTests : TestHelper
     }
 
     [Fact]
-    public async Task EnableLogsWithCLRAndHostingStartup()
+    public void EnableLogsWithCLRAndHostingStartup()
     {
         using var collector = new MockLogsCollector(Output);
         SetExporter(collector);
@@ -91,10 +91,6 @@ public class LogTests : TestHelper
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE", "true");
         EnableBytecodeInstrumentation();
         RunTestApplication();
-
-        // wait for fixed amount of time for logs to be collected before asserting
-        await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
-
         collector.AssertCollected();
     }
 
