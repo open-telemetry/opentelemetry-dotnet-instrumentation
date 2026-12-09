@@ -31,7 +31,8 @@ a following way:
   is added as `RenderedMessage` attribute. It replaces any NLog property with
   the same name
 - `Exception` is used to populate the following properties: `exception.type`,
-  `exception.message`, `exception.stacktrace`
+  `exception.message`, `exception.stacktrace`. An NLog property with one of
+  these names takes precedence
 - `Level.Value` is mapped to `SeverityNumber` as outlined in the next section
 
 ### `NLog` level severity mapping

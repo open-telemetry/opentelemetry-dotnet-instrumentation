@@ -112,6 +112,39 @@ public class NLogBridgeTests : TestHelper
             logRecord.Attributes.Count == 3,
             "Expected formatted record with the application property.");
 
+        // An application property takes precedence over the exception value with the same key
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred with an application property") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application property") &&
+            VerifyExceptionTypeAndStackTrace(logRecord) &&
+            logRecord.Attributes.Count == 3,
+            "Expected Error record with the application property replacing the exception message.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred with three application properties") &&
+            VerifyStringAttribute(logRecord, "exception.type", "Application type") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application message") &&
+            VerifyStringAttribute(logRecord, "exception.stacktrace", "Application stack trace") &&
+            logRecord.Attributes.Count == 3,
+            "Expected Error record with the application properties replacing all exception attributes.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred from a logger with an application property") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application property") &&
+            VerifyExceptionTypeAndStackTrace(logRecord) &&
+            logRecord.Attributes.Count == 3,
+            "Expected Error record with the logger property replacing the exception message.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Application property without an exception") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application property") &&
+            logRecord.Attributes.Count == 1,
+            "Expected Warn record with the application property.");
+
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_NLOG_BRIDGE", "true");
 
@@ -282,6 +315,14 @@ public class NLogBridgeTests : TestHelper
     {
         return logRecord.Attributes.Count(value => value.Key == key) == 1 &&
                logRecord.Attributes.Single(value => value.Key == key).Value.StringValue == expectedValue;
+    }
+
+    private static bool VerifyExceptionTypeAndStackTrace(LogRecord logRecord)
+    {
+        // The SDK records Exception.GetType().Name, not the fully-qualified name.
+        return VerifyStringAttribute(logRecord, "exception.type", "InvalidOperationException") &&
+               logRecord.Attributes.Count(value => value.Key == "exception.stacktrace") == 1 &&
+               logRecord.Attributes.Single(value => value.Key == "exception.stacktrace").Value.StringValue.StartsWith("System.InvalidOperationException: Example exception for testing", StringComparison.Ordinal);
     }
 
     private static bool VerifyTraceContext(LogRecord logRecord)

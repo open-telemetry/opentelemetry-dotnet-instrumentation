@@ -99,14 +99,17 @@ internal class OpenTelemetryNLogConverter
             formattedMessage = loggingEvent.FormattedMessage;
         }
 
+        var exception = loggingEvent.Exception;
+        var properties = LogExceptionAttributes.ApplyPropertyPrecedence(ref exception, GetProperties(loggingEvent, loggerProperties, parameters?.Length ?? 0, formattedMessage is not null));
+
         logEmitter(
             logger,
             messageTemplate ?? loggingEvent.FormattedMessage,
             loggingEvent.TimeStamp,
             loggingEvent.Level.Name,
             mappedLogLevel,
-            loggingEvent.Exception,
-            GetProperties(loggingEvent, loggerProperties, parameters?.Length ?? 0, formattedMessage is not null),
+            exception,
+            properties,
             Activity.Current,
             parameters,
             formattedMessage);

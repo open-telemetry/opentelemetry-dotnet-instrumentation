@@ -85,6 +85,11 @@ internal static class Program
 
         log.ForInfoEvent().Message("{0} with an application property", "Formatted").Property("RenderedMessage", "Application property").Property("renderedmessage", "Application property").Log();
         log.ForInfoEvent().Message("Plain with an application property").Property("RenderedMessage", "Application property").Log();
+
+        log.ForErrorEvent().Message("Exception occurred with an application property").Exception(GetException()).Property("exception.message", "Application property").Log();
+        log.ForErrorEvent().Message("Exception occurred with three application properties").Exception(GetException()).Property("exception.type", "Application type").Property("exception.message", "Application message").Property("exception.stacktrace", "Application stack trace").Log();
+        log.WithProperty("exception.message", "Application property").Error(GetException(), "Exception occurred from a logger with an application property");
+        log.ForWarnEvent().Message("Application property without an exception").Property("exception.message", "Application property").Log();
     }
 
     /// <summary>
