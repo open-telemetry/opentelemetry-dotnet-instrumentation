@@ -37,6 +37,7 @@ public static partial class LibraryVersion
                 new("9.0.23"),
                 new("10.0.15", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("11.0.0", supportedFrameworks: [ "net11.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net11.0" ]),
             ]
         },
         {
@@ -184,6 +185,7 @@ public static partial class LibraryVersion
                 new("9.0.23"),
                 new("10.0.15"),
                 new("11.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
