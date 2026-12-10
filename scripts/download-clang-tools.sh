@@ -32,7 +32,7 @@ function DownloadClangTool {
 
     CLANG_TOOLS_REPO=cpp-linter/clang-tools-static-binaries
     # renovate: datasource=github-releases
-    CLANG_TOOLS_RELEASE=llvm-23.1.6-3
+    CLANG_TOOLS_RELEASE=llvm-23.1.7
     CLANG_TOOLS_VERSION=${CLANG_TOOLS_RELEASE#llvm-}
     CLANG_TOOLS_MAJOR=${CLANG_TOOLS_VERSION%%.*}
     case "$OS_TYPE" in
