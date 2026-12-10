@@ -33,6 +33,7 @@ internal class InstrumentationOptions
         OracleMdaDatabaseOpenTelemetryTracing = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.OracleMdaDatabaseOpenTelemetryTracing) ?? true;
         OracleMdaSetDbStatementForText = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.OracleMdaSetDbStatementForText) ?? false;
         XmsExperimentalSpanAttributes = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.XmsExperimentalSpanAttributes) ?? false;
+        WmqExperimentalSpanAttributes = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.WmqExperimentalSpanAttributes) ?? false;
     }
 
     internal InstrumentationOptions(DotNetTraces? instrumentationConfiguration, bool failFast)
@@ -91,6 +92,11 @@ internal class InstrumentationOptions
             if (instrumentationConfiguration.Xms != null)
             {
                 XmsExperimentalSpanAttributes = instrumentationConfiguration.Xms.ExperimentalSpanAttributes;
+            }
+
+            if (instrumentationConfiguration.Wmq != null)
+            {
+                WmqExperimentalSpanAttributes = instrumentationConfiguration.Wmq.ExperimentalSpanAttributes;
             }
         }
     }
@@ -176,6 +182,12 @@ internal class InstrumentationOptions
     /// attributes, including <c>ibm.mq.queue_manager.id</c>.
     /// </summary>
     public bool XmsExperimentalSpanAttributes { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the IBM MQ (IBM MQ classes for .NET) instrumentation should set
+    /// experimental span attributes, including <c>ibm.mq.queue_manager.id</c>.
+    /// </summary>
+    public bool WmqExperimentalSpanAttributes { get; }
 
 #if NETFRAMEWORK
     private static bool GetSqlClientNetFxExperimentalContextPropagation(Configuration configuration)

@@ -38,6 +38,7 @@ internal static class MessagingAttributes
         internal static class IbmMq
         {
             public const string QueueManagerId = "ibm.mq.queue_manager.id";
+            public const string Browse = "ibm.mq.browse";
         }
     }
 

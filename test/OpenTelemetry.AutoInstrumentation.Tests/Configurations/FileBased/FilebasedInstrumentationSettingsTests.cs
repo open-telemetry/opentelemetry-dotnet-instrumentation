@@ -69,6 +69,10 @@ public class FilebasedInstrumentationSettingsTests
                 Xms = new XmsConfiguration
                 {
                     ExperimentalSpanAttributes = true
+                },
+                Wmq = new WmqConfiguration
+                {
+                    ExperimentalSpanAttributes = true
                 }
             }
         };
@@ -90,11 +94,13 @@ public class FilebasedInstrumentationSettingsTests
         Assert.Contains(TracerInstrumentation.Npgsql, settings.EnabledInstrumentations);
         Assert.Contains(TracerInstrumentation.OracleMda, settings.EnabledInstrumentations);
         Assert.Contains(TracerInstrumentation.Xms, settings.EnabledInstrumentations);
+        Assert.Contains(TracerInstrumentation.Wmq, settings.EnabledInstrumentations);
         Assert.Contains(TracerInstrumentation.HttpClient, settings.EnabledInstrumentations);
 
         Assert.True(settings.InstrumentationOptions.NpgsqlContextPropagation);
         Assert.True(settings.InstrumentationOptions.OracleMdaSetDbStatementForText);
         Assert.True(settings.InstrumentationOptions.XmsExperimentalSpanAttributes);
+        Assert.True(settings.InstrumentationOptions.WmqExperimentalSpanAttributes);
         Assert.Contains(AdditionalTag.CreateGrpcRequestCache("x-request-id"), settings.InstrumentationOptions.GrpcNetClientInstrumentationCaptureRequestMetadata);
         Assert.Contains(AdditionalTag.CreateGrpcResponseCache("x-response-id"), settings.InstrumentationOptions.GrpcNetClientInstrumentationCaptureResponseMetadata);
         Assert.Contains(AdditionalTag.CreateHttpRequestCache("x-request-id"), settings.InstrumentationOptions.HttpInstrumentationCaptureRequestHeaders);

@@ -17,7 +17,7 @@ internal static partial class InstrumentationDefinitions
 {
     private static NativeCallTargetDefinition[] GetDefinitionsArray()
     {
-        var nativeCallTargetDefinitions = new List<NativeCallTargetDefinition>(75);
+        var nativeCallTargetDefinitions = new List<NativeCallTargetDefinition>(78);
         // Traces
         var tracerSettings = Instrumentation.TracerSettings.Value;
         if (tracerSettings.TracesEnabled)
@@ -143,6 +143,14 @@ internal static partial class InstrumentationDefinitions
             if (tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.WcfService))
             {
                 nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("System.ServiceModel"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("System.ServiceModel.ServiceHostBase"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("InitializeDescription"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "System.ServiceModel.UriSchemeKeyedCollection"), 2, 4, 0, 0, 4, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wcf.Service.ServiceHostIntegration")));
+            }
+
+            // Wmq
+            if (tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Get"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQGetMessageOptions", "System.Int32"), 4, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationGetIntegration")));
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions"), 3, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationPutIntegration")));
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQQueueManager"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "System.Int32", "System.String", "System.String", "System.String", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions", "System.String"), 8, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.QueueManagerPutIntegration")));
             }
 
             // Xms

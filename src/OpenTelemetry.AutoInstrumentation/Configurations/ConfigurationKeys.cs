@@ -238,6 +238,12 @@ internal partial class ConfigurationKeys
             /// including <c>ibm.mq.queue_manager.id</c>.
             /// </summary>
             public const string XmsExperimentalSpanAttributes = "OTEL_DOTNET_AUTO_XMS_EXPERIMENTAL_SPAN_ATTRIBUTES";
+
+            /// <summary>
+            /// Configuration key for the IBM MQ (IBM MQ classes for .NET) instrumentation to enable experimental
+            /// span attributes, including <c>ibm.mq.queue_manager.id</c>.
+            /// </summary>
+            public const string WmqExperimentalSpanAttributes = "OTEL_DOTNET_AUTO_WMQ_EXPERIMENTAL_SPAN_ATTRIBUTES";
         }
     }
 

@@ -20,6 +20,7 @@ public class XmsTests : TestHelper
     private const string QueueManagerIdAttributeName = "ibm.mq.queue_manager.id";
     private const string IbmMqMessagingSystemAttributeValue = "ibm.mq";
     private const string XmsInstrumentationScopeName = "OpenTelemetry.AutoInstrumentation.Xms";
+    private const string WmqInstrumentationScopeName = "OpenTelemetry.AutoInstrumentation.Wmq";
 
     // Queue manager name set by XmsFixture. The queue manager id is "<name>_<creation date and time>".
     private const string QueueManagerIdPrefix = "QM1_";
@@ -69,6 +70,10 @@ public class XmsTests : TestHelper
             "Asynchronous delivery from the queue via a registered MessageListener.");
 
         collector.ExpectCollected(ValidatePropagation);
+
+        // XMS sends and receives through the IBM MQ classes, which are instrumented too (the Wmq integration).
+        // Those calls are part of the XMS spans, so they must not produce spans of their own.
+        collector.ExpectAllCollected(collected => collected.All(c => c.Scope.Name != WmqInstrumentationScopeName));
 
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_XMS_EXPERIMENTAL_SPAN_ATTRIBUTES", "true");

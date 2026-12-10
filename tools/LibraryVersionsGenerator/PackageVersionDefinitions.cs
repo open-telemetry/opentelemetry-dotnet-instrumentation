@@ -342,6 +342,17 @@ internal static class PackageVersionDefinitions
         },
         new()
         {
+            IntegrationName = "Wmq",
+            NugetPackageName = "IBMMQDotnetClient",
+            TestApplicationName = "TestApplication.Wmq",
+            Versions =
+            [
+                new("9.4.3"),
+                new("*")
+            ]
+        },
+        new()
+        {
             IntegrationName = "Xms",
             NugetPackageName = "IBMXMSDotnetClient",
             TestApplicationName = "TestApplication.Xms",

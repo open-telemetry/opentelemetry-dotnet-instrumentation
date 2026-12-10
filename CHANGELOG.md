@@ -20,6 +20,11 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Add the experimental `ibm.mq.queue_manager.id` span attribute to the
   IBMXMSDotnetClient traces instrumentation. It is disabled by default and
   enabled with `OTEL_DOTNET_AUTO_XMS_EXPERIMENTAL_SPAN_ATTRIBUTES`.
+- Support for [IBMMQDotnetClient](https://www.nuget.org/packages/IBMMQDotnetClient)
+  traces instrumentation for versions `9.0.0`+. It is disabled for calls made by
+  `IBMXMSDotnetClient`, which `Xms` already covers. The experimental
+  `ibm.mq.queue_manager.id` span attribute is disabled by default and enabled with
+  `OTEL_DOTNET_AUTO_WMQ_EXPERIMENTAL_SPAN_ATTRIBUTES`.
 
 ### Changed
 

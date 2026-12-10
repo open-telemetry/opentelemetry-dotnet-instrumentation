@@ -456,6 +456,13 @@
       <Platform Solution="Debug|ARM64" Project="ARM64" />
       <Platform Solution="Release|ARM64" Project="x64" />
     </Project>
+    <Project Path="test/test-applications/integrations/TestApplication.Wmq/TestApplication.Wmq.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Platform Solution="Debug|ARM64" Project="ARM64" />
+      <Platform Solution="Release|ARM64" Project="x64" />
+    </Project>
     <Project Path="test/test-applications/integrations/TestApplication.Xms/TestApplication.Xms.csproj">
       <Platform Solution="*|Any CPU" Project="x64" />
       <Platform Solution="*|x64" Project="x64" />

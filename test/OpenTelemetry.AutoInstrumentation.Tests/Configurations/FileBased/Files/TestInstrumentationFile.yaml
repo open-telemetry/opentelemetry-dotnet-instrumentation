@@ -35,6 +35,7 @@ instrumentation/development:
       wcfclient:
       wcfcore:
       wcfservice:
+      wmq:
       xms:
     metrics:
       additional_sources:

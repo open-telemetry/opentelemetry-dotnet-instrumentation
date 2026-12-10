@@ -560,6 +560,7 @@ instrumentation/development:
       wcfclient:           # WCF Client
       wcfcore:             # CoreWCF.Primitives
       wcfservice:          # WCF Service
+      wmq:                 # IBMMQDotnetClient
       xms:                 # IBMXMSDotnetClient
     metrics:
       aspnet:              # ASP.NET metrics
@@ -604,6 +605,10 @@ instrumentation/development:
         netfx_ilrewrite_enabled: false
       xms:
         # Whether the IBM MQ (XMS.NET) instrumentation sets experimental span attributes, currently ibm.mq.queue_manager.id.
+        # Default is false
+        experimental_span_attributes: false
+      wmq:
+        # Whether the IBM MQ (IBM MQ classes for .NET) instrumentation sets experimental span attributes, currently ibm.mq.queue_manager.id.
         # Default is false
         experimental_span_attributes: false
       aspnet:

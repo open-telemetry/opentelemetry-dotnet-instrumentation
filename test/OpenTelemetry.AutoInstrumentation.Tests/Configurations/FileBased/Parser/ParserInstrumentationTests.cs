@@ -60,6 +60,7 @@ public class ParserInstrumentationTests
 #if NETFRAMEWORK
             "wcfservice",
 #endif
+            "wmq",
             "xms",
         ];
 
@@ -144,6 +145,7 @@ public class ParserInstrumentationTests
             "npgsql",
             "oraclemda",
             "sqlclient",
+            "wmq",
             "xms",
         ];
 
@@ -162,6 +164,7 @@ public class ParserInstrumentationTests
         Assert.True(traces.Npgsql!.ContextPropagation);
         Assert.True(traces.OracleMda!.SetDbStatementForText);
         Assert.True(traces.Xms!.ExperimentalSpanAttributes);
+        Assert.True(traces.Wmq!.ExperimentalSpanAttributes);
         Assert.Equal("X-Key,X-Custom-Header,X-Header-Example", traces.HttpClient!.CaptureRequestHeaders);
         Assert.Equal("X-Key,X-Custom-Header,X-Header-Example", traces.HttpClient!.CaptureResponseHeaders);
 

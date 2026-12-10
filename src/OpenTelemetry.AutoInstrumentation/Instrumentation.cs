@@ -439,6 +439,8 @@ internal static class Instrumentation
                     break;
                 case TracerInstrumentation.Xms:
                     break;
+                case TracerInstrumentation.Wmq:
+                    break;
                 default:
                     Logger.Warning($"Configured trace instrumentation type is not supported: {instrumentation}");
                     if (FailFastSettings.Value.FailFast)

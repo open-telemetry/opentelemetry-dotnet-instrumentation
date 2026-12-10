@@ -7,6 +7,10 @@ XMS.NET client, the [IBMXMSDotnetClient](https://www.nuget.org/packages/IBMXMSDo
 package, assembly `amqmxmsstd`. Supported versions are `9.0.0` and later,
 up to and including `10.x`.
 
+XMS.NET sends and receives through the IBM MQ classes for .NET. Those calls are
+not traced separately, see
+[IBM MQ (IBM MQ classes for .NET) instrumentation](ibm-mq-wmq-instrumentation.md).
+
 ## Instrumented methods
 
 | Assembly     | Type                                                | Method          | Signature                                                  | Span kind                 |

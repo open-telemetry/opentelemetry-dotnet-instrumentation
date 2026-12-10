@@ -1036,6 +1036,39 @@ internal static partial class InstrumentationDefinitions
         }
         {
             uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Get"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQGetMessageOptions", "System.Int32"), 4, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationGetIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions"), 3, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationPutIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQQueueManager"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "System.Int32", "System.String", "System.String", "System.String", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions", "System.String"), 8, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.QueueManagerPutIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
             if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
             {
                 categories |= 1u;
