@@ -220,8 +220,9 @@ public static partial class LibraryVersion
             "TestApplication.AssemblyRedirection",
             [
                 new("6.0.0", supportedFrameworks: [ "net462" ]),
-                new("10.0.15", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
-                new("11.0.0", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
+                new("10.0.16", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
+                new("11.0.0", supportedFrameworks: [ "net10.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net462", "net11.0" ]),
             ]
         },
         {

@@ -495,10 +495,13 @@ public static partial class LibraryVersion
                 "6.0.0",
 #endif
 #if NET462 || NET11_0 || NET10_0
-                "10.0.15",
+                "10.0.16",
 #endif
-#if NET462 || NET11_0 || NET10_0
+#if NET10_0
                 "11.0.0",
+#endif
+#if NET462 || NET11_0
+                "11.0.1",
 #endif
 #endif
             ];
