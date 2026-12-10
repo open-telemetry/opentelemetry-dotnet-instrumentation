@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IncludeSerilogHosting Condition="'$(LibraryVersion)'=='' or '$(SerilogExtensionsHosting)'!=''">true</IncludeSerilogHosting>
+    <DefineConstants Condition="'$(IncludeSerilogHosting)'=='true'">$(DefineConstants);SERILOG_HOSTING</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog" VersionOverride="$(LibraryVersion)" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeSerilogHosting)'=='true'">
+    <PackageReference Include="Serilog.Extensions.Hosting" VersionOverride="$(SerilogExtensionsHosting)" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry" />
+  </ItemGroup>
+
+</Project>
