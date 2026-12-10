@@ -12,6 +12,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Added trace context propagation support for Npgsql 11.
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
+- Added `meter_provider.exemplar_filter` to file-based configuration,
+  defaulting to `trace_based` instead of `always_off`. Set
+  `exemplar_filter: always_off` to keep the previous default behavior.
 
 ### Changed
 

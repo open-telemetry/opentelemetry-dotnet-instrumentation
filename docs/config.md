@@ -392,6 +392,8 @@ for more details.
 
 The OpenTelemetry .NET SDK defaults to `always_off` for performance reasons;
 the OpenTelemetry specification default is `trace_based`.
+[File-based configuration](file-based-configuration.md#exemplar-filter)
+uses `trace_based` when `meter_provider.exemplar_filter` is omitted.
 
 ## Exporters
 

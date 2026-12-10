@@ -93,6 +93,9 @@ public sealed class SettingsTests
         Assert.NotEmpty(settings.EnabledInstrumentations);
         Assert.Empty(settings.Meters);
 
+        // Left unset so that the SDK applies OTEL_METRICS_EXEMPLAR_FILTER itself.
+        Assert.Null(settings.ExemplarFilter);
+
         Assert.NotNull(settings.OtlpSettings);
         Assert.Equal(OtlpExportProtocol.HttpProtobuf, settings.OtlpSettings.Protocol);
         Assert.Null(settings.OtlpSettings.Endpoint);

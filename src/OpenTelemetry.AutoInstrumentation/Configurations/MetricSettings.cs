@@ -4,6 +4,7 @@
 using OpenTelemetry.AutoInstrumentation.Configurations.FileBasedConfiguration;
 using OpenTelemetry.AutoInstrumentation.Configurations.Otlp;
 using OpenTelemetry.AutoInstrumentation.Logging;
+using OpenTelemetry.Metrics;
 
 namespace OpenTelemetry.AutoInstrumentation.Configurations;
 
@@ -46,6 +47,13 @@ internal class MetricSettings : Settings
     /// </summary>
     public IReadOnlyList<MetricReaderConfig>? Readers { get; private set; }
 
+    /// <summary>
+    /// Gets the exemplar filter from the file-based configuration.
+    /// For environment variable configuration, this is null,
+    /// and the SDK reads OTEL_METRICS_EXEMPLAR_FILTER itself.
+    /// </summary>
+    public ExemplarFilterType? ExemplarFilter { get; private set; }
+
     protected override void OnLoadEnvVar(Configuration configuration)
     {
         MetricExporters = ParseMetricExporter(configuration);
@@ -79,6 +87,7 @@ internal class MetricSettings : Settings
         var readers = configuration.MeterProvider?.Readers;
         MetricsEnabled = readers != null && readers.Count > 0;
         Readers = readers;
+        ExemplarFilter = ParseExemplarFilter(configuration.MeterProvider?.ExemplarFilter, configuration.FailFast);
 
         var metrics = configuration.InstrumentationDevelopment?.DotNet?.Metrics;
         EnabledInstrumentations = metrics?.GetEnabledInstrumentations() ?? [];
@@ -100,6 +109,36 @@ internal class MetricSettings : Settings
                     Meters.Add(sourceName);
                 }
             }
+        }
+    }
+
+    private static ExemplarFilterType ParseExemplarFilter(string? exemplarFilter, bool failFast)
+    {
+        switch (exemplarFilter)
+        {
+            case null:
+            case "":
+            // The YAML parser passes a YAML null to string properties as text.
+            case "null":
+            case "Null":
+            case "NULL":
+            case "~":
+            case "trace_based":
+                return ExemplarFilterType.TraceBased;
+            case "always_on":
+                return ExemplarFilterType.AlwaysOn;
+            case "always_off":
+                return ExemplarFilterType.AlwaysOff;
+            default:
+                var message = $"Exemplar filter '{exemplarFilter}' is not supported. Supported values: always_on, always_off, trace_based.";
+                Logger.Error(message);
+
+                if (failFast)
+                {
+                    throw new NotSupportedException(message);
+                }
+
+                return ExemplarFilterType.TraceBased;
         }
     }
 
