@@ -30,6 +30,12 @@ internal static class MessagingAttributes
         {
             public const string RoutingKey = "messaging.rabbitmq.destination.routing_key";
             public const string DeliveryTag = "messaging.rabbitmq.delivery_tag";
+
+            // Defined by the OpenTelemetry semantic conventions
+            // (open-telemetry/semantic-conventions#4004) but still at development stability,
+            // so capturing them is opt-in.
+            public const string VirtualHost = "rabbitmq.vhost.name";
+            public const string ClusterName = "rabbitmq.cluster.name";
         }
     }
 
