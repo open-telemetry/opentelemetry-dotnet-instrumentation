@@ -348,14 +348,18 @@ internal static class PackageVersionDefinitions
             Versions =
             [
                 // Use case 1: Lower version than instrumentation tool ships
-                // net462: 6.0.0 (instrumentation redirects to 10.0.2)
+                // net462: 6.0.0 and 10.0.16 (instrumentation redirects to 11.0.1)
+                // net10.0: 10.0.16 (instrumentation redirects to 11.0.0)
+                // net11.0: 10.0.16 (AdditionalDeps test uses the shared framework copy)
                 new("6.0.0", supportedTargetFrameworks: ["net462"], supportedExecutionFrameworks: ["net462"]),
+                new("10.0.16", supportedTargetFrameworks: ["net462", "net11.0", "net10.0"], supportedExecutionFrameworks: ["net462", "net11.0", "net10.0"]),
 
                 // Use case 2: Equal to instrumentation tool version
-                // net462: 10.0.15 (equal to instrumentation 10.0.15)
-                // net10.0: 10.0.15 (framework override to 10.0.0, validates build parameter was respected)
-                new("10.0.15", supportedTargetFrameworks: ["net462", "net11.0", "net10.0"], supportedExecutionFrameworks: ["net462", "net11.0", "net10.0"]),
-                new("11.0.0", supportedTargetFrameworks: ["net462", "net11.0", "net10.0"], supportedExecutionFrameworks: ["net462", "net11.0", "net10.0"]),
+                // net10.0: 11.0.0 (equal to instrumentation 11.0.0)
+                // net462: 11.0.1 (equal to instrumentation 11.0.1)
+                // net11.0: 11.0.1 (shared framework uses assembly version 11.0.0.0)
+                new("11.0.0", supportedTargetFrameworks: ["net10.0"], supportedExecutionFrameworks: ["net10.0"]),
+                new("11.0.1", supportedTargetFrameworks: ["net462", "net11.0"], supportedExecutionFrameworks: ["net462", "net11.0"]),
             ]
         },
         new()
