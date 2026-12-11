@@ -20,18 +20,28 @@ using StackFrameCallback = std::function<HRESULT(StackSnapshotCallbackContext* c
 /// pass a pointer to the embedded frame without copying any fields.
 struct StackSnapshotCallbackContext
 {
-    StackFrameCallback                   callback;
-    continuous_profiler::CapturedFrame   frame;
-    bool                                 cancellationRequested = false;
+    StackFrameCallback                 callback;
+    continuous_profiler::CapturedFrame frame;
+    bool                               cancellationRequested = false;
 
-    HRESULT InvokeCallback()
+    HRESULT InvokeCallback() noexcept
     {
-        const auto result = callback(this);
-        if (result == S_FALSE)
+        try
         {
-            cancellationRequested = true;
+            const auto result = callback(this);
+            if (result == S_FALSE)
+            {
+                cancellationRequested = true;
+            }
+            return result;
         }
-        return result;
+        catch (...)
+        {
+            // A frame consumer can run under suspension or on a CLR callback.
+            // Use the normal cancellation path to unwind and discard the cohort.
+            cancellationRequested = true;
+            return S_FALSE;
+        }
     }
 };
 
@@ -44,8 +54,7 @@ inline HRESULT __stdcall StackSnapshotCallbackDefault(
     callbackData->frame.frameInfo          = frameInfo;
     callbackData->frame.contextSize        = contextSize;
     callbackData->frame.context            = context;
-    callbackData->frame.isUnmanagedFrame =
-        (funcId == 0 && ip != 0);
+    callbackData->frame.isUnmanagedFrame   = (funcId == 0 && ip != 0);
 
     return callbackData->InvokeCallback();
 }
@@ -53,7 +62,7 @@ inline HRESULT __stdcall StackSnapshotCallbackDefault(
 class IProfilerApi
 {
 public:
-    virtual ~IProfilerApi()                            = default;
+    virtual ~IProfilerApi()                                            = default;
     virtual HRESULT DoStackSnapshot(ThreadID              threadId,
                                     StackSnapshotCallback callback,
                                     DWORD                 infoFlags,
@@ -65,15 +74,21 @@ public:
     {
         clientData->frame.threadId = threadId;
 
-        return DoStackSnapshot(threadId, StackSnapshotCallbackDefault,
-                               COR_PRF_SNAPSHOT_DEFAULT, clientData, nullptr, 0);
+        return DoStackSnapshot(threadId, StackSnapshotCallbackDefault, COR_PRF_SNAPSHOT_DEFAULT, clientData, nullptr,
+                               0);
     }
 
     virtual HRESULT GetThreadInfo(ThreadID managedThreadId, DWORD* osThreadId) = 0;
     virtual HRESULT GetFunctionFromIP(LPCBYTE ip, FunctionID* pFunctionId)     = 0;
-    virtual HRESULT InitializeCurrentThread()                                 = 0;
-    virtual HRESULT SuspendRuntime()  { return E_NOTIMPL; }
-    virtual HRESULT ResumeRuntime()   { return E_NOTIMPL; }
+    virtual HRESULT InitializeCurrentThread()                                  = 0;
+    virtual HRESULT SuspendRuntime()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT ResumeRuntime()
+    {
+        return E_NOTIMPL;
+    }
 };
 
 class ProfilerApiAdapter : public IProfilerApi
@@ -85,9 +100,12 @@ public:
     ProfilerApiAdapter(const ProfilerApiAdapter&)            = delete;
     ProfilerApiAdapter& operator=(const ProfilerApiAdapter&) = delete;
 
-    HRESULT DoStackSnapshot(ThreadID threadId, StackSnapshotCallback callback,
-                            DWORD infoFlags, void* clientData,
-                            BYTE* context, ULONG contextSize) override;
+    HRESULT DoStackSnapshot(ThreadID              threadId,
+                            StackSnapshotCallback callback,
+                            DWORD                 infoFlags,
+                            void*                 clientData,
+                            BYTE*                 context,
+                            ULONG                 contextSize) override;
     HRESULT GetThreadInfo(ThreadID managedThreadId, DWORD* osThreadId) override;
     HRESULT GetFunctionFromIP(LPCBYTE ip, FunctionID* pFunctionId) override;
     HRESULT InitializeCurrentThread() override;

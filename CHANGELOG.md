@@ -54,8 +54,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Fixed
 
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
-- Defer Windows profiler thread-handle cleanup until after stack-capture
-  suspension ends.
+- After a failed CloseHandle probe, resume sampled threads and bound the
+  wait for the worker to close their handles. Delay further stack sampling
+  until the worker finishes cleanup.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples

@@ -489,6 +489,10 @@ private:
     static void SamplingThreadMain(ContinuousProfiler*   prof,
                                    ShutdownToken         shutdownToken,
                                    std::promise<HRESULT> initializationResult) noexcept;
+    static void SamplingThreadMainCore(ContinuousProfiler*    prof,
+                                       ShutdownToken          shutdownToken,
+                                       std::promise<HRESULT>& initializationResult,
+                                       bool&                  initializationResultPublished);
     void        MarkThreadSamplingWorkerFailed() noexcept;
 
     enum class AllocationSamplingSessionState

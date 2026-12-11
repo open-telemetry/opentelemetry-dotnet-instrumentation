@@ -113,18 +113,22 @@ public:
     StackWalkGuard(IProfilerApi*             profilerApi,
                    std::chrono::milliseconds park_timeout,
                    std::chrono::milliseconds probe_timeout,
-                   ThreadOperations threadOperations = {});
+                   ThreadOperations          threadOperations = {});
     ~StackWalkGuard();
 
     StackWalkGuard(const StackWalkGuard&)            = delete;
     StackWalkGuard& operator=(const StackWalkGuard&) = delete;
 
-    // Closes probe admission and wakes Schedule/Await callers. A probe already inside CLR/RTL code is abandoned and
-    // allowed to finish independently until WaitForShutdown joins the worker.
+    // Closes probe admission and wakes Schedule/Await callers. A probe already inside a foreign call is abandoned.
+    // The worker exits when the call returns. Only WaitForShutdown joins it.
     void RequestShutdown() noexcept;
 
     // Waits for the worker to leave CLR/RTL code and terminate. Call RequestShutdown first.
     void WaitForShutdown() noexcept;
+
+    // Returns false if a worker still in the CloseHandle probe was retained
+    // until process exit. Workers that may call CLR APIs must still join.
+    static bool WaitForShutdown(std::unique_ptr<StackWalkGuard>& guard, DWORD closeHandleTimeoutMs = 1000) noexcept;
 
     // Waits until the worker has initialized its profiler API context and is ready to accept probes.
     // Returns false when initialization failed or shutdown was requested before readiness.
@@ -140,15 +144,35 @@ public:
     // Calls CloseHandle on the dedicated probe worker while capture targets
     // are suspended. The worker opens a disposable handle to itself and owns
     // that handle through the close attempt.
-    bool ScheduleCloseHandleProbe();
+    bool        ScheduleCloseHandleProbe();
+    ProbeResult ProbeCloseHandle();
+    bool        ProbeCloseHandle(ThreadCaptureState& state);
+
+    enum class CloseResult : uint8_t
+    {
+        Closed,
+        Unconfirmed, // Accepted by the worker, but the wait ended without a verdict.
+        Failed,      // The worker reported a close failure.
+    };
+
+    // The capture caller can post one or two handles while an abandoned probe drains.
+    // Success transfers ownership of all supplied handles to the worker.
+    bool PostClose(ThreadCaptureHandle& first, ThreadCaptureHandle* second = nullptr) noexcept;
+
+    // Call after a successful post, before posting again. The wait is bounded
+    // for the whole request. Accepted handles stay with the worker on timeout.
+    CloseResult WaitForClose() noexcept;
+    bool        HasCloseFailed() const noexcept;
 
     // Shared verdict path. Returns Success iff every requested check
     // completed successfully. On timeout sets the abandon flag and returns
     // a timeout result mapped from the worker's last published probe stage.
     ProbeResult AwaitProbeResult();
 
-    // True if the worker is Idle (diagnostic).
+    // Capture admission is open only when the worker and close slot are idle.
     bool IsIdle() const noexcept;
+    // Call outside capture locks. Returns false on shutdown or worker failure.
+    bool WaitForCaptureReady() noexcept;
 
 #if defined(_M_AMD64)
     // RtlFrame0 probe (x64 only).
@@ -237,11 +261,13 @@ private:
     // points. Copies req by value under mutex_; no allocation on the
     // scheduling (suspending) thread.
     bool Schedule(const ProbeRequest& req, std::chrono::milliseconds waitTimeout);
+    bool IsIdleLocked() const noexcept;
 
     void WorkerLoop() noexcept;
     void WorkerLoopCore();
-    bool RunChecks(ProbeRequest& req) noexcept; // dispatch on req.kind; may stage outputs
-    bool RunCloseHandleChecks() noexcept;
+    void ProcessRequests();
+    bool RunChecks(ProbeRequest& req); // dispatch on req.kind; may stage outputs
+    bool RunCloseHandleChecks();
     bool RunCanaryChecks(ThreadID canary) noexcept; // heap envelope + optional canary DSS
 #if defined(_M_AMD64)
     bool RunRtlFrame0Checks(ProbeRequest& req) noexcept; // cooperative RTL frame-0 (x64 only)
@@ -259,16 +285,31 @@ private:
 
     static ProbeResult TimeoutResultForStage(ProbeStage stage) noexcept;
 
+    // Owns the accepted handles. The current handle stays in the slot during
+    // its close, and handles remaining at shutdown are left for process teardown.
+    struct WorkerCloseRequest
+    {
+        HANDLE current = nullptr;
+        HANDLE next    = nullptr;
+
+        bool Empty() const noexcept
+        {
+            return current == nullptr;
+        }
+    };
+
     IProfilerApi*             api_;
     std::chrono::milliseconds park_timeout_;
     std::chrono::milliseconds probe_timeout_;
-    ThreadOperations         threadOperations_;
+    ThreadOperations          threadOperations_;
 
     mutable std::mutex      mutex_;
     std::condition_variable cv_;
     State                   state_ = State::Starting;
 
-    ProbeRequest req_;
+    ProbeRequest       req_;
+    WorkerCloseRequest closeRequest_;
+    bool               closeFailed_ = false;
 
     bool abandon_ = false;
 
@@ -280,6 +321,7 @@ private:
     std::atomic<ProbeStage> active_stage_{ProbeStage::None};
 
     std::unique_ptr<std::thread> worker_;
+    HMODULE                      moduleReference_ = nullptr;
 };
 
 } // namespace ProfilerStackCapture

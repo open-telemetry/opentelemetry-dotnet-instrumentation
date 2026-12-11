@@ -21,6 +21,23 @@ namespace ProfilerStackCapture
 
 class IRuntimeCapture;
 
+#if defined(_WIN32)
+class StackWalkGuard;
+
+enum class ThreadHandleCleanupResult
+{
+    Closed,
+    Posted,
+    Failed
+};
+
+// Call after all thread suspension guards have unwound. The caller waits separately.
+ThreadHandleCleanupResult SettleThreadHandles(const ThreadCaptureState& state,
+                                              StackWalkGuard&           worker,
+                                              ThreadCaptureHandle&      first,
+                                              ThreadCaptureHandle*      second = nullptr) noexcept;
+#endif
+
 // Owns the runtime suspension for one capture batch.
 class RuntimeGuard
 {
@@ -33,11 +50,15 @@ public:
     RuntimeGuard(RuntimeGuard&&)                 = delete;
     RuntimeGuard& operator=(RuntimeGuard&&)      = delete;
 
-    bool IsActive() const { return active_; }
+    bool IsActive() const
+    {
+        return active_;
+    }
+    HRESULT Resume() noexcept;
 
 private:
     IRuntimeCapture* runtime_;
-    bool active_ = false;
+    bool             active_ = false;
 };
 
 } // namespace ProfilerStackCapture

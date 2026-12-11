@@ -139,7 +139,10 @@ public:
     }
 
     void RequestShutdown() noexcept override {}
-    void WaitForShutdown() noexcept override {}
+    bool WaitForShutdown() noexcept override
+    {
+        return true;
+    }
 };
 
 uint64_t ReadInteger(const std::vector<unsigned char>& bytes, size_t& position, size_t width)

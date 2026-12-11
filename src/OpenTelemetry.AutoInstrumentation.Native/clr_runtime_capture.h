@@ -8,12 +8,13 @@
 //
 // Suspension is global, driven by the profiler API (SuspendRuntime /
 // ResumeRuntime). On Windows x64, captures run a CloseHandle probe after
-// runtime suspension. Fallback handles are local to the fallback
-// scope and close after the target's ThreadGuard resumes it.
+// runtime suspension. Each fallback handle closes after its ThreadSuspensionGuard
+// unwinds, before the next target opens. A failed probe hands cleanup to
+// the worker so the sampler can still unwind the runtime if the close stalls.
 //
 // On Windows x64 only, when seedless DSS fails (e.g. thread in native
 // code with no managed frames on top), we attempt a native-walk
-// fallback: suspend the target via ThreadGuard, run the RTL frame-0
+// fallback: suspend the target via ThreadSuspensionGuard, run the RTL frame-0
 // probe through StackWalkGuard (heap/STL gate + RtlLookupFunctionEntry +
 // GetFunctionFromIP + loader-lock + RtlVirtualUnwind), then dispatch via
 // SafeNativeWalkService (managed seed -> seeded DSS, or native frame-0 ->
@@ -48,19 +49,23 @@ public:
 
     HRESULT SuspendRuntime() override;
     void    ResumeRuntime() noexcept override;
+    bool    CanStartCapture() const noexcept override;
+    bool    WaitForCaptureReady() noexcept override;
+    bool    IsTerminallyFaulted() const noexcept override;
 
     HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) override;
     bool    IsReady() noexcept override;
     void    RequestShutdown() noexcept override;
-    void    WaitForShutdown() noexcept override;
+    bool    WaitForShutdown() noexcept override;
 
 private:
     IProfilerApi* profilerApi_;
+    bool          resumeFailed_     = false;
+    bool          handlesAbandoned_ = false;
 
 #if defined(_WIN32) && defined(_M_AMD64)
-    const ThreadOperations threadOperations_;
-    bool                   resumeFailed_ = false;
-    std::unique_ptr<StackWalkGuard> stackWalkGuard_;
+    const ThreadOperations                 threadOperations_;
+    std::unique_ptr<StackWalkGuard>        stackWalkGuard_;
     std::unique_ptr<SafeNativeWalkService> nativeWalk_;
 #endif
 };

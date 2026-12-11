@@ -10,57 +10,99 @@
 namespace ProfilerStackCapture
 {
 
-ThreadHandle::ThreadHandle(const ThreadOperations& operations) noexcept : operations_(operations) {}
+ThreadCaptureHandle::ThreadCaptureHandle(DWORD nativeThreadId, const ThreadOperations& operations) noexcept
+    : operations_(operations)
+    , handle_(operations_.open(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, nativeThreadId))
+{
+    if (IsOpen())
+        return;
 
-ThreadHandle::~ThreadHandle() noexcept
+    const DWORD error = operations_.getLastError();
+    if (error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_FOUND)
+        openFailure_ = S_FALSE;
+}
+
+ThreadCaptureHandle::~ThreadCaptureHandle() noexcept
 {
     Close();
 }
 
-ThreadHandle::ThreadHandle(ThreadHandle&& other) noexcept
-    : operations_(other.operations_), handle_(std::exchange(other.handle_, nullptr))
+bool ThreadCaptureHandle::Close() noexcept
 {
+    return !IsOpen() || operations_.close(std::exchange(handle_, nullptr)) != FALSE;
 }
 
-bool ThreadHandle::Open(DWORD nativeThreadId) noexcept
+void ThreadCaptureHandle::Abandon() noexcept
 {
-    if (IsValidThreadHandle(handle_))
+    (void)Release();
+}
+
+HANDLE ThreadCaptureHandle::Release() noexcept
+{
+    return std::exchange(handle_, nullptr);
+}
+
+ThreadSuspensionGuard::ThreadSuspensionGuard(const ThreadCaptureHandle& thread, ThreadCaptureState& state) noexcept
+    : thread_(thread), state_(state)
+{
+    if (!thread_)
     {
-        return false;
+        return;
     }
-    handle_ = operations_.open(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, nativeThreadId);
-    return IsValidThreadHandle(handle_);
-}
 
-bool ThreadHandle::Close() noexcept
-{
-    return !IsValidThreadHandle(handle_) || operations_.close(std::exchange(handle_, nullptr)) != FALSE;
-}
-
-ThreadGuard::ThreadGuard(const ThreadHandle& thread, bool& resumeFailed) noexcept
-    : thread_(thread)
-    , resumeFailed_(resumeFailed)
-    , suspended_(IsValidThreadHandle(thread_.handle_) &&
-                 thread_.operations_.suspend(thread_.handle_) != static_cast<DWORD>(-1))
-{
-}
-
-ThreadGuard::~ThreadGuard() noexcept
-{
-    if (suspended_ && thread_.operations_.resume(thread_.handle_) == static_cast<DWORD>(-1))
+    const DWORD waitResult = thread_.operations_.wait(thread_.handle_, 0);
+    if (waitResult == WAIT_OBJECT_0)
     {
-        resumeFailed_ = true;
+        status_ = S_FALSE;
+        return;
     }
+    if (waitResult != WAIT_TIMEOUT)
+    {
+        return;
+    }
+
+    // The thread can still exit between the liveness check and SuspendThread.
+    previousSuspendCount_ = thread_.operations_.suspend(thread_.handle_);
+    if (previousSuspendCount_ == static_cast<DWORD>(-1))
+    {
+        if (thread_.operations_.wait(thread_.handle_, 0) == WAIT_OBJECT_0)
+            status_ = S_FALSE;
+        return;
+    }
+
+    ownsSuspendIncrement_ = true;
+    context_.ContextFlags = CONTEXT_FULL;
+    if (thread_.operations_.getContext(thread_.handle_, &context_) == FALSE)
+    {
+        if (thread_.operations_.wait(thread_.handle_, 0) == WAIT_OBJECT_0)
+        {
+            // A terminated thread has no suspend count left to release.
+            ownsSuspendIncrement_ = false;
+            status_               = S_FALSE;
+        }
+        else
+        {
+            state_.RecordContextFailureAfterSuspend();
+        }
+        return;
+    }
+
+    status_ = S_OK;
 }
 
-bool ThreadGuard::GetContext(CONTEXT& ctx) const noexcept
+ThreadSuspensionGuard::~ThreadSuspensionGuard() noexcept
 {
-    if (!suspended_)
+    if (!ownsSuspendIncrement_)
+        return;
+
+    // Never retry ResumeThread. A mismatched return may mean another actor
+    // changed the suspend count, so a second call could remove its increment.
+    const DWORD resumeResult = thread_.operations_.resume(thread_.handle_);
+    if (resumeResult == static_cast<DWORD>(-1) || resumeResult != previousSuspendCount_ + 1)
     {
-        return false;
+        if (thread_.operations_.wait(thread_.handle_, 0) != WAIT_OBJECT_0)
+            state_.RecordThreadResumeFailure();
     }
-    ctx.ContextFlags = CONTEXT_FULL;
-    return thread_.operations_.getContext(thread_.handle_, &ctx) != FALSE;
 }
 
 } // namespace ProfilerStackCapture

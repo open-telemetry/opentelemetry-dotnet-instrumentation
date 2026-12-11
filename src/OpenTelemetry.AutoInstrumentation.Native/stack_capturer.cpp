@@ -59,7 +59,12 @@ public:
 
     HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, void* clientData) override
     {
-        if (stopping_.load(std::memory_order_acquire))
+        if (runtime_->IsTerminallyFaulted())
+        {
+            terminalFaulted_.store(true, std::memory_order_release);
+            RequestShutdown();
+        }
+        if (stopping_.load(std::memory_order_acquire) || terminalFaulted_.load(std::memory_order_acquire))
         {
             return S_FALSE;
         }
@@ -75,60 +80,101 @@ public:
             return E_INVALIDARG;
         }
 
+        if (!runtime_->CanStartCapture())
+        {
+            return S_FALSE;
+        }
+
+        HRESULT captureResult = E_FAIL;
         try
         {
-            // Phase 1: bring the runtime to a walkable state.
-            //   ClrRuntimeCapture  -> profiler-API SuspendRuntime
-            //   NetFxRuntimeCapture -> no-op (per-thread suspension done in CaptureStack)
-            RuntimeGuard runtimeGuard(runtime_.get());
-            if (!runtimeGuard.IsActive())
+            captureResult = [&]() -> HRESULT
             {
-                trace::Logger::Error("[StackCaptureImpl] Runtime suspension failed.");
-                return E_FAIL;
-            }
+                // Phase 1: bring the runtime to a walkable state.
+                //   ClrRuntimeCapture  -> profiler-API SuspendRuntime
+                //   NetFxRuntimeCapture -> no-op (per-thread suspension done in CaptureStack)
+                RuntimeGuard runtimeGuard(runtime_.get());
+                if (!runtimeGuard.IsActive())
+                {
+                    trace::Logger::Error("[StackCaptureImpl] Runtime suspension failed.");
+                    return E_FAIL;
+                }
 
-            if (stopping_.load(std::memory_order_acquire))
-            {
-                return S_FALSE;
-            }
-
-            // Phase 2: per-thread capture, delegated wholesale to the runtime.
-            HRESULT captureResult = S_OK;
-            for (ThreadID managedThreadId : threads)
-            {
                 if (stopping_.load(std::memory_order_acquire))
                 {
                     return S_FALSE;
                 }
 
-                HRESULT frameHr = runtime_->CaptureStack(managedThreadId, callbackContext);
-
-                if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
+                // Phase 2: per-thread capture, delegated wholesale to the runtime.
+                HRESULT captureResult = S_OK;
+                for (ThreadID managedThreadId : threads)
                 {
-                    return S_FALSE;
+                    if (stopping_.load(std::memory_order_acquire))
+                    {
+                        return S_FALSE;
+                    }
+
+                    HRESULT frameHr = runtime_->CaptureStack(managedThreadId, callbackContext);
+
+                    if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
+                    {
+                        return S_FALSE;
+                    }
+
+                    // S_FALSE skips this member. A failed HRESULT is retained
+                    // as the batch result, but does not discard completed
+                    // members; only cancellationRequested aborts the cohort.
+                    if (FAILED(frameHr) && SUCCEEDED(captureResult))
+                    {
+                        captureResult = frameHr;
+                    }
                 }
 
-                // S_FALSE (e.g. canary skip on NetFx) is not a failure.
-                if (FAILED(frameHr) && SUCCEEDED(captureResult))
+                const HRESULT resumeResult = runtimeGuard.Resume();
+                if (FAILED(resumeResult))
                 {
-                    captureResult = frameHr;
+                    callbackContext->cancellationRequested = true;
+                    return E_ABORT;
                 }
-            }
 
-            return SUCCEEDED(captureResult) ? S_OK : captureResult;
+                return SUCCEEDED(captureResult) ? S_OK : captureResult;
+            }();
         }
         catch (const std::exception& ex)
         {
+            callbackContext->cancellationRequested = true;
             trace::Logger::Error("[StackCaptureImpl] Exception during CaptureStacks: ", ex.what());
-            return E_FAIL;
         }
+        catch (...)
+        {
+            callbackContext->cancellationRequested = true;
+            trace::Logger::Error("[StackCaptureImpl] Unknown exception during CaptureStacks.");
+        }
+
+        if (runtime_->IsTerminallyFaulted())
+        {
+            terminalFaulted_.store(true, std::memory_order_release);
+            callbackContext->cancellationRequested = true;
+            // A pending probe may still be inside a foreign call. Tell the
+            // worker to exit when it returns, without joining it here.
+            RequestShutdown();
+            return S_FALSE;
+        }
+
+        return callbackContext->cancellationRequested ? S_FALSE : captureResult;
+    }
+
+    bool WaitForCaptureReady() noexcept override
+    {
+        return !stopping_.load(std::memory_order_acquire) && runtime_->WaitForCaptureReady();
     }
 
     bool IsReady() const noexcept override
     {
         try
         {
-            return runtime_ != nullptr && runtime_->IsReady();
+            return runtime_ != nullptr && !terminalFaulted_.load(std::memory_order_acquire) &&
+                   !runtime_->IsTerminallyFaulted() && runtime_->IsReady();
         }
         catch (...)
         {
@@ -144,9 +190,9 @@ public:
         }
     }
 
-    void WaitForShutdown() noexcept override
+    bool WaitForShutdown() noexcept override
     {
-        runtime_->WaitForShutdown();
+        return runtime_->WaitForShutdown();
     }
 
     HRESULT ResolveNativeSymbolName(UINT_PTR instructionPointer, trace::WSTRING& outName) override
@@ -188,6 +234,7 @@ private:
     std::unique_ptr<IProfilerApi>    profilerApi_;
     std::unique_ptr<IRuntimeCapture> runtime_;
     std::atomic_bool                 stopping_{false};
+    std::atomic_bool                 terminalFaulted_{false};
 };
 
 // ============================================================================
