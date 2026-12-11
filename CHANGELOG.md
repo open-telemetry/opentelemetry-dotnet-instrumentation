@@ -14,13 +14,39 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   See [plugins documentation](./docs/plugins.md) for details.
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
+- Added `meter_provider.exemplar_filter` to file-based configuration,
+  defaulting to `trace_based` instead of `always_off`. Set
+  `exemplar_filter: always_off` to keep the previous default behavior.
 
 ### Changed
 
 #### Dependency updates
 
 - Following packages updated
-  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`.
+  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`,
+  - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.21.0-beta.2`.
+- .NET Framework only, following packages updated
+  - `Microsoft.Bcl.AsyncInterfaces` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Configuration` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Configuration.Abstractions` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Configuration.Binder` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Configuration.EnvironmentVariables`
+    from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.DependencyInjection` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.DependencyInjection.Abstractions`
+    from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Diagnostics.Abstractions` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Logging` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Logging.Abstractions` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Logging.Configuration` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Options` from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Options.ConfigurationExtensions`
+    from `11.0.0` to `11.0.1`,
+  - `Microsoft.Extensions.Primitives` from `11.0.0` to `11.0.1`,
+  - `System.Diagnostics.DiagnosticSource` from `11.0.0` to `11.0.1`,
+  - `System.IO.Pipelines` from `11.0.0` to `11.0.1`,
+  - `System.Text.Encodings.Web` from `11.0.0` to `11.0.1`,
+  - `System.Text.Json` from `11.0.0` to `11.0.1`.
 
 ### Deprecated
 

@@ -315,6 +315,11 @@ meter_provider:
           # Configure exporter to be Prometheus.
           prometheus:
 
+  # Configure the exemplar filter.
+  # Values include: always_on, always_off, trace_based.
+  # If omitted or null, trace_based is used.
+  exemplar_filter: trace_based
+
 # Logger Provider Configuration
 logger_provider:
   # Configure span processors.

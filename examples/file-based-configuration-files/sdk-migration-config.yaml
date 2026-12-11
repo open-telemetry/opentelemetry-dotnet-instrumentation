@@ -134,6 +134,10 @@ meter_provider:
             # Values include: cumulative, delta. For behavior of values, see https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/sdk_exporters/otlp.md.
             # If omitted or null, cumulative is used.
             temporality_preference: ${OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE:-cumulative}
+  # Configure the exemplar filter.
+  # Values include: always_on, always_off, trace_based.
+  # If omitted or null, trace_based is used.
+  exemplar_filter: ${OTEL_METRICS_EXEMPLAR_FILTER:-trace_based}
 
 # Logger Provider Configuration
 logger_provider:
