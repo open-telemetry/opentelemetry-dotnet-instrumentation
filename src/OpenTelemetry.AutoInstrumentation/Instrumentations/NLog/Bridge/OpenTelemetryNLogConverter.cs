@@ -1,9 +1,9 @@
 // Copyright The OpenTelemetry Authors
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using OpenTelemetry.AutoInstrumentation.DuckTyping;
 using OpenTelemetry.AutoInstrumentation.Instrumentations.NLog.TraceContextInjection;
@@ -49,8 +49,7 @@ internal class OpenTelemetryNLogConverter
     [DuckReverseMethod]
     public string Name { get; set; } = nameof(OpenTelemetryNLogConverter);
 
-    [DuckReverseMethod(ParameterTypeNames = ["NLog.LogEventInfo, NLog"])]
-    public void WriteLogEvent(ILoggingEvent loggingEvent)
+    public void WriteLogEvent(ILoggingEvent loggingEvent, object? loggerProperties)
     {
         if (Sdk.SuppressInstrumentation || loggingEvent.Level.Ordinal == OffOrdinal)
         {
@@ -100,14 +99,17 @@ internal class OpenTelemetryNLogConverter
             formattedMessage = loggingEvent.FormattedMessage;
         }
 
+        var exception = loggingEvent.Exception;
+        var properties = LogExceptionAttributes.ApplyPropertyPrecedence(ref exception, GetProperties(loggingEvent, loggerProperties, parameters?.Length ?? 0, formattedMessage is not null));
+
         logEmitter(
             logger,
             messageTemplate ?? loggingEvent.FormattedMessage,
             loggingEvent.TimeStamp,
             loggingEvent.Level.Name,
             mappedLogLevel,
-            loggingEvent.Exception,
-            GetProperties(loggingEvent),
+            exception,
+            properties,
             Activity.Current,
             parameters,
             formattedMessage);
@@ -127,38 +129,31 @@ internal class OpenTelemetryNLogConverter
         };
     }
 
-    private static List<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent)
+    private static List<KeyValuePair<string, object?>>? GetProperties(ILoggingEvent loggingEvent, object? loggerProperties, int argumentCount, bool skipRenderedMessage)
     {
         var result = new List<KeyValuePair<string, object?>>();
 
         try
         {
-            var properties = loggingEvent.Properties;
-            if (properties != null)
+            // LogEventInfo.Properties is IDictionary<object, object> in NLog 5 and 6.
+            if (loggingEvent.Properties is IDictionary<object, object?> properties)
             {
-                // Try to cast to IDictionary first, if that fails, try IEnumerable<KeyValuePair>
-                if (properties is IDictionary dict)
+                foreach (var property in properties)
                 {
-                    foreach (var prop in GetFilteredProperties(dict))
+                    if (property.Key is string key && !EvaluateFilterCondition(key, argumentCount, skipRenderedMessage))
                     {
-                        result.Add(prop);
+                        result.Add(new KeyValuePair<string, object?>(key, property.Value));
                     }
                 }
-                else if (properties is IEnumerable<KeyValuePair<string, object?>> enumerable)
+
+                // NLog copies these into the event later, inside the intercepted method, and an event property with the same key wins.
+                if (loggerProperties is IEnumerable<KeyValuePair<string, object?>> contextProperties)
                 {
-                    foreach (var prop in GetFilteredProperties(enumerable))
+                    foreach (var property in contextProperties)
                     {
-                        result.Add(prop);
-                    }
-                }
-                else
-                {
-                    // If it's some other type, try to duck cast it
-                    if (properties.TryDuckCast<IDictionary>(out var duckDict))
-                    {
-                        foreach (var prop in GetFilteredProperties(duckDict))
+                        if (!properties.ContainsKey(property.Key) && !EvaluateFilterCondition(property.Key, argumentCount, skipRenderedMessage))
                         {
-                            result.Add(prop);
+                            result.Add(property);
                         }
                     }
                 }
@@ -172,44 +167,18 @@ internal class OpenTelemetryNLogConverter
         return result.Count > 0 ? result : null;
     }
 
-    private static IEnumerable<KeyValuePair<string, object?>> GetFilteredProperties(IDictionary properties)
-    {
-        foreach (var propertyKey in properties.Keys)
-        {
-            if (propertyKey is not string key)
-            {
-                continue;
-            }
-
-            if (EvaluateFilterCondition(key))
-            {
-                continue;
-            }
-
-            yield return new KeyValuePair<string, object?>(key, properties[key]);
-        }
-    }
-
-    private static IEnumerable<KeyValuePair<string, object?>> GetFilteredProperties(IEnumerable<KeyValuePair<string, object?>> properties)
-    {
-        foreach (var property in properties)
-        {
-            if (EvaluateFilterCondition(property.Key))
-            {
-                continue;
-            }
-
-            yield return property;
-        }
-    }
-
-    private static bool EvaluateFilterCondition(string key)
+    private static bool EvaluateFilterCondition(string key, int argumentCount, bool skipRenderedMessage)
     {
         return key.StartsWith("NLog.", StringComparison.Ordinal) ||
                key.StartsWith("nlog:", StringComparison.Ordinal) ||
                key == LogsTraceContextInjectionConstants.SpanIdPropertyName ||
                key == LogsTraceContextInjectionConstants.TraceIdPropertyName ||
-               key == LogsTraceContextInjectionConstants.TraceFlagsPropertyName;
+               key == LogsTraceContextInjectionConstants.TraceFlagsPropertyName ||
+               (skipRenderedMessage && key == "RenderedMessage") ||
+               // Arguments are added as attributes with their index as the key.
+               (int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
+                index < argumentCount &&
+                key == index.ToString(CultureInfo.InvariantCulture));
     }
 
     private static Func<string?, object?>? CreateGetLoggerDelegate(LoggerProvider loggerProvider)
