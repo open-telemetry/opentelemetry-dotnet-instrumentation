@@ -16,10 +16,17 @@ namespace IntegrationTests.Helpers;
 
 internal sealed class MockLogsCollector : IDisposable
 {
+#if NET
+    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(10);
+#endif
+
     private readonly ITestOutputHelper _output;
     private readonly TestHttpServer _listener;
     private readonly BlockingCollection<LogRecord> _logs = new(100); // bounded to avoid memory leak
     private readonly List<Expectation> _expectations = new();
+#if NET
+    private readonly CancellationTokenSource _drainCancellation = new();
+#endif
     private int _logsReceived;
 
     private CollectedExpectation? _collectedExpectation;
@@ -45,10 +52,19 @@ internal sealed class MockLogsCollector : IDisposable
 
     public void Dispose()
     {
-        _listener.Dispose();
-        WriteOutput($"Shutting down. Total logs received: '{_logsReceived}'");
-        ResourceExpector.Dispose();
-        _logs.Dispose();
+        try
+        {
+            _listener.Dispose();
+        }
+        finally
+        {
+#if NET
+            _drainCancellation.Dispose();
+#endif
+            WriteOutput($"Shutting down. Total logs received: '{_logsReceived}'");
+            ResourceExpector.Dispose();
+            _logs.Dispose();
+        }
     }
 
     public void Expect(Func<LogRecord, bool> predicate, string? description = null)
@@ -70,6 +86,9 @@ internal sealed class MockLogsCollector : IDisposable
             throw new InvalidOperationException("Expectation for collected logs was not set");
         }
 
+#if NET
+        Drain();
+#endif
         var collected = _logs.ToArray();
 
         if (!_collectedExpectation.Predicate(collected))
@@ -195,17 +214,37 @@ internal sealed class MockLogsCollector : IDisposable
         ctx.GenerateEmptyProtobufResponse<ExportLogsServiceResponse>();
     }
 #else
+    private void Drain()
+    {
+        _drainCancellation.CancelAfter(DrainTimeout);
+        try
+        {
+            _listener.Stop(_drainCancellation.Token);
+
+            // The server can finish stopping by aborting requests after the deadline.
+            _drainCancellation.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException ex) when (_drainCancellation.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The log collector did not drain within {DrainTimeout.TotalSeconds} seconds.", ex);
+        }
+        finally
+        {
+            _drainCancellation.CancelAfter(Timeout.InfiniteTimeSpan);
+        }
+    }
+
     private async Task HandleHttpRequests(HttpContext ctx)
     {
         using var bodyStream = await ctx.ReadBodyToMemoryAsync().ConfigureAwait(false);
         var metricsMessage = ExportLogsServiceRequest.Parser.ParseFrom(bodyStream);
-        HandleLogsMessage(metricsMessage);
+        HandleLogsMessage(metricsMessage, _drainCancellation.Token);
 
         await ctx.GenerateEmptyProtobufResponseAsync<ExportLogsServiceResponse>().ConfigureAwait(false);
     }
 #endif
 
-    private void HandleLogsMessage(ExportLogsServiceRequest logsMessage)
+    private void HandleLogsMessage(ExportLogsServiceRequest logsMessage, CancellationToken cancellationToken = default)
     {
         foreach (var resourceLogs in logsMessage.ResourceLogs ?? Enumerable.Empty<ResourceLogs>())
         {
@@ -215,7 +254,7 @@ internal sealed class MockLogsCollector : IDisposable
                 foreach (var logRecord in scopeLogs.LogRecords ?? Enumerable.Empty<LogRecord>())
                 {
                     Interlocked.Increment(ref _logsReceived);
-                    _logs.Add(logRecord);
+                    _logs.Add(logRecord, cancellationToken);
                 }
             }
         }

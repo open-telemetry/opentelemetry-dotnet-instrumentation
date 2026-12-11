@@ -19,9 +19,12 @@ namespace IntegrationTests.Helpers;
 
 internal sealed class TestHttpServer : IDisposable
 {
+    private static readonly TimeSpan DefaultShutdownTimeout = TimeSpan.FromSeconds(5);
+
     private readonly ITestOutputHelper _output;
     private readonly string _name;
     private readonly IHost _listener;
+    private bool _stopRequested;
 
     public TestHttpServer(ITestOutputHelper output, string name, params PathHandler[] pathHandlers)
         : this(
@@ -68,8 +71,7 @@ internal sealed class TestHttpServer : IDisposable
                                 x.Run(pathHandler.Delegate);
                             });
                         }
-                    })
-                    .UseShutdownTimeout(TimeSpan.FromSeconds(5));
+                    });
             })
             .Build();
 
@@ -94,11 +96,32 @@ internal sealed class TestHttpServer : IDisposable
         return new TestHttpServer(output, "TestDefault", new PathHandler(HandleTestRequest, "/test"));
     }
 
+    public void Stop(CancellationToken cancellationToken)
+    {
+        if (_stopRequested)
+        {
+            return;
+        }
+
+        _stopRequested = true;
+        WriteOutput("Shutting down");
+        _listener.StopAsync(cancellationToken).GetAwaiter().GetResult();
+    }
+
     public void Dispose()
     {
-        WriteOutput("Shutting down");
-        _listener.StopAsync().GetAwaiter().GetResult();
-        _listener.Dispose();
+        try
+        {
+            if (!_stopRequested)
+            {
+                using var timeout = new CancellationTokenSource(DefaultShutdownTimeout);
+                Stop(timeout.Token);
+            }
+        }
+        finally
+        {
+            _listener.Dispose();
+        }
     }
 
     private static Task HandleTestRequest(HttpContext ctx)

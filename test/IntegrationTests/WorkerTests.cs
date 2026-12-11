@@ -17,7 +17,7 @@ public class WorkerTests : TestHelper
     }
 
     [Fact]
-    public async Task SubmitsLogsWithoutDuplicates()
+    public void SubmitsLogsWithoutDuplicates()
     {
         using var collector = new MockLogsCollector(Output);
         SetExporter(collector);
@@ -29,10 +29,6 @@ public class WorkerTests : TestHelper
         EnableBytecodeInstrumentation();
 
         RunTestApplication();
-
-        // wait for fixed amount of time for logs to be collected before asserting
-        await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
-
         collector.AssertCollected();
     }
 

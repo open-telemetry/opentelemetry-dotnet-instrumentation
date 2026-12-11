@@ -21,7 +21,7 @@ public class MinimalApiTests : TestHelper
     [InlineData(true, false)]
     [InlineData(false, true)]
     [Trait("Category", "EndToEnd")]
-    public async Task SubmitsLogsWithoutDuplicates(bool enableByteCodeInstrumentation, bool enableHostingStartupAssembly)
+    public void SubmitsLogsWithoutDuplicates(bool enableByteCodeInstrumentation, bool enableHostingStartupAssembly)
     {
         using var collector = new MockLogsCollector(Output);
         SetExporter(collector);
@@ -48,10 +48,6 @@ public class MinimalApiTests : TestHelper
         }
 
         RunTestApplication();
-
-        // wait for fixed amount of time for logs to be collected before asserting
-        await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-
         collector.AssertCollected();
     }
 
