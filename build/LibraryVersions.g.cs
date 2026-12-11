@@ -26,7 +26,7 @@ public static partial class LibraryVersion
             "TestApplication.Elasticsearch",
             [
                 new("8.15.10"),
-                new("9.5.3"),
+                new("9.6.0"),
             ]
         },
         {
@@ -37,6 +37,7 @@ public static partial class LibraryVersion
                 new("9.0.23"),
                 new("10.0.15", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("11.0.0", supportedFrameworks: [ "net11.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net11.0" ]),
             ]
         },
         {
@@ -184,6 +185,7 @@ public static partial class LibraryVersion
                 new("9.0.23"),
                 new("10.0.15"),
                 new("11.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -218,8 +220,9 @@ public static partial class LibraryVersion
             "TestApplication.AssemblyRedirection",
             [
                 new("6.0.0", supportedFrameworks: [ "net462" ]),
-                new("10.0.15", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
-                new("11.0.0", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
+                new("10.0.16", supportedFrameworks: [ "net462", "net11.0", "net10.0" ]),
+                new("11.0.0", supportedFrameworks: [ "net10.0" ]),
+                new("11.0.1", supportedFrameworks: [ "net462", "net11.0" ]),
             ]
         },
         {

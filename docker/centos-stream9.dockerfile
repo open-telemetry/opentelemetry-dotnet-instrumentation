@@ -1,4 +1,4 @@
-FROM quay.io/centos/centos:stream9@sha256:11518b98d8191980149b4dbcfa32a58d220e2aae07837cc8e4186be19cb0c0d2
+FROM quay.io/centos/centos:stream9@sha256:712c1f756bf584e0cdb32c8455040904dee860b4b06167aa6c8bebabd34a7b39
 
 # Install dotnet sdk
 RUN dnf install -y \
@@ -7,8 +7,8 @@ RUN dnf install -y \
 COPY ./scripts/dotnet-install.sh ./dotnet-install.sh
 
 RUN chmod +x ./dotnet-install.sh \
-    && ./dotnet-install.sh -v 11.0.100 --install-dir /usr/share/dotnet --no-path \
-    && ./dotnet-install.sh -v 10.0.404 --install-dir /usr/share/dotnet --no-path \
+    && ./dotnet-install.sh -v 11.0.101 --install-dir /usr/share/dotnet --no-path \
+    && ./dotnet-install.sh -v 10.0.405 --install-dir /usr/share/dotnet --no-path \
     && rm dotnet-install.sh
 
 ENV PATH="$PATH:/usr/share/dotnet"

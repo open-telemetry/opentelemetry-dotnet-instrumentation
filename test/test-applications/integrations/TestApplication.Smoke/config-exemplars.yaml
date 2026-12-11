@@ -1,0 +1,23 @@
+file_format: "1.0"
+
+tracer_provider:
+  processors:
+    - simple:
+        exporter:
+          console:
+
+meter_provider:
+  readers:
+    - periodic:
+        exporter:
+          otlp_http:
+            endpoint: ${OTEL_EXPORTER_OTLP_METRICS_ENDPOINT}
+
+instrumentation/development:
+  dotnet:
+    traces:
+      additional_sources:
+        - MyCompany.MyProduct.MyLibrary
+    metrics:
+      additional_sources:
+        - MyCompany.MyProduct.MyLibrary

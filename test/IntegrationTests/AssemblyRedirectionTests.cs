@@ -14,7 +14,7 @@ public class AssemblyRedirectionTests(ITestOutputHelper output) : TestHelper("As
 #if NET10_0
     // Case 1: Redirect the lower framework version to the distribution's DiagnosticSource 11 with the native profiler.
     // StartupHook-only keeps DiagnosticSource in the Default ALC; AdditionalDepsFallback covers upgrading that copy.
-    [InlineData("10.0.15", AssemblyName, "11.0.0.0", "11.0.26.53018", true)]
+    [InlineData("10.0.16", AssemblyName, "11.0.0.0", "11.0.26.53018", true)]
     // Case 2: Equal version, should NOT be redirected with/without native profiler
     [InlineData("11.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018", true)]
     [InlineData("11.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018", false)]
@@ -22,15 +22,15 @@ public class AssemblyRedirectionTests(ITestOutputHelper output) : TestHelper("As
     // Case 1: Lower version is not possible for DiagnosticSource on .NET 11,
     //         msbuild will ignore a lower version of this package since it's part of .NET 11 SDK
     // Case 2: Equal version, should NOT be redirected with/without native profiler
-    // .NET 11.0.0 ships DiagnosticSource with file version 11.0.26.53018.
-    [InlineData("11.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018", true)]
-    [InlineData("11.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018", false)]
+    // .NET 11.0.1 ships DiagnosticSource with file version 11.0.126.57004.
+    [InlineData("11.0.1", AssemblyName, "11.0.0.0", "11.0.126.57004", true)]
+    [InlineData("11.0.1", AssemblyName, "11.0.0.0", "11.0.126.57004", false)]
 #elif NETFRAMEWORK
     // Case 1: Lower version should be redirected (native profiler mandatory)
-    [InlineData("6.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018")]
-    [InlineData("10.0.15", AssemblyName, "11.0.0.0", "11.0.26.53018")]
+    [InlineData("6.0.0", AssemblyName, "11.0.0.1", "11.0.126.57004")]
+    [InlineData("10.0.16", AssemblyName, "11.0.0.1", "11.0.126.57004")]
     // Case 2: Equal version, should NOT be redirected (native profiler mandatory)
-    [InlineData("11.0.0", AssemblyName, "11.0.0.0", "11.0.26.53018")]
+    [InlineData("11.0.1", AssemblyName, "11.0.0.1", "11.0.126.57004")]
 #endif
     public void DefaultRedirection(
         string libraryVersion,
@@ -80,7 +80,11 @@ public class AssemblyRedirectionTests(ITestOutputHelper output) : TestHelper("As
     [Theory]
     [Trait("Category", "EndToEnd")]
     // AdditionalDeps supplies DiagnosticSource 11 on .NET 10; .NET 11 uses its shared framework copy.
-    [InlineData("10.0.15", "11.0.0.0", "11.0.26.53018")]
+#if NET10_0
+    [InlineData("10.0.16", "11.0.0.0", "11.0.26.53018")]
+#elif NET11_0
+    [InlineData("10.0.16", "11.0.0.0", "11.0.126.57004")]
+#endif
     public void AdditionalDepsFallback(
         string libraryVersion,
         string expectedAssemblyVersion,
@@ -135,7 +139,7 @@ public class AssemblyRedirectionTests(ITestOutputHelper output) : TestHelper("As
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_FAIL_FAST_ENABLED", "true");
 
         var (_, errorOutput, _) = RunTestApplication(
-            new TestSettings { PackageVersion = "10.0.15" },
+            new TestSettings { PackageVersion = "10.0.16" },
             expectedExitCode: 0,
             assertExitCode: Assert.NotEqual);
 

@@ -13,3 +13,4 @@ meter_provider:
     - periodic:
         exporter:
           console:
+  exemplar_filter: ${OTEL_METRICS_EXEMPLAR_FILTER:-trace_based}

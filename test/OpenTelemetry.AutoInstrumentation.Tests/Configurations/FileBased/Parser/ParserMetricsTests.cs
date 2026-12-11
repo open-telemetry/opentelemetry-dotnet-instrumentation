@@ -52,6 +52,8 @@ public class ParserMetricsTests
         Assert.NotNull(prometheusReader);
         Assert.NotNull(prometheusReader.Exporter);
         Assert.NotNull(prometheusReader.Exporter!.Prometheus);
+
+        Assert.Equal("always_on", config.MeterProvider.ExemplarFilter);
     }
 
     [Fact]
@@ -64,6 +66,7 @@ public class ParserMetricsTests
             { "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://collector:4318/v1/metrics" },
             { "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT", "15000" },
             { "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "header1=value1,header2=value2" },
+            { "OTEL_METRICS_EXEMPLAR_FILTER", "always_off" },
         });
 
         var config = YamlParser.ParseYaml<YamlConfiguration>("Configurations/FileBased/Files/TestMetricsFileEnvVars.yaml");
@@ -87,5 +90,7 @@ public class ParserMetricsTests
         Assert.NotNull(secondReader);
         Assert.NotNull(secondReader.Exporter);
         Assert.NotNull(secondReader.Exporter!.Console);
+
+        Assert.Equal("always_off", config.MeterProvider.ExemplarFilter);
     }
 }

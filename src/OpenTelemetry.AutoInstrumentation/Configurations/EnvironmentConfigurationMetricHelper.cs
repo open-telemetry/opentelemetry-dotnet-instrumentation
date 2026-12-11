@@ -65,6 +65,11 @@ internal static class EnvironmentConfigurationMetricHelper
             };
         }
 
+        if (settings.ExemplarFilter.HasValue)
+        {
+            builder.SetExemplarFilter(settings.ExemplarFilter.Value);
+        }
+
         // Exporters can cause dependency loads.
         // Should be called later if dependency listeners are already setup.
         builder

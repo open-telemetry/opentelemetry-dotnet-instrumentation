@@ -25,3 +25,4 @@ meter_provider:
     - pull:
         exporter:
           prometheus:
+  exemplar_filter: always_on
