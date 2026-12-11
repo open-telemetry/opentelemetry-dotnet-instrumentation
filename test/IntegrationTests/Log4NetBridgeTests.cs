@@ -45,6 +45,41 @@ public class Log4NetBridgeTests : TestHelper
             logRecord.Attributes.Count == 5,
             "Expected Error record.");
 
+        // An application property takes precedence over the exception value with the same key
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred with an application property") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application property") &&
+            VerifyExceptionTypeAndStackTrace(logRecord) &&
+            logRecord.Attributes.Count == 5,
+            "Expected Error record with the application property replacing the exception message.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred with three application properties") &&
+            VerifyStringAttribute(logRecord, "exception.type", "Application type") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application message") &&
+            VerifyStringAttribute(logRecord, "exception.stacktrace", "Application stack trace") &&
+            logRecord.Attributes.Count == 5,
+            "Expected Error record with the application properties replacing all exception attributes.");
+
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Application property without an exception") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Application property") &&
+            logRecord.Attributes.Count == 3,
+            "Expected Warn record with the application property.");
+
+        // Keys that differ only in case are distinct, so the exception message stays
+        collector.Expect(
+            logRecord =>
+            VerifyBody(logRecord, "Exception occurred with a differently cased application property") &&
+            VerifyStringAttribute(logRecord, "exception.message", "Example exception for testing") &&
+            VerifyStringAttribute(logRecord, "Exception.Message", "Application property") &&
+            VerifyExceptionTypeAndStackTrace(logRecord) &&
+            logRecord.Attributes.Count == 6,
+            "Expected Error record with the exception message and the differently cased application property.");
+
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
 
@@ -206,6 +241,20 @@ public class Log4NetBridgeTests : TestHelper
     {
         return logRecord.Attributes.Count(value => value.Key == "log4net.rendered_message") == 1 &&
                logRecord.Attributes.Single(value => value.Key == "log4net.rendered_message").Value.StringValue.StartsWith(expectedValuePrefix, StringComparison.Ordinal);
+    }
+
+    private static bool VerifyStringAttribute(LogRecord logRecord, string key, string expectedValue)
+    {
+        return logRecord.Attributes.Count(value => value.Key == key) == 1 &&
+               logRecord.Attributes.Single(value => value.Key == key).Value.StringValue == expectedValue;
+    }
+
+    private static bool VerifyExceptionTypeAndStackTrace(LogRecord logRecord)
+    {
+        // The SDK records Exception.GetType().Name, not the fully-qualified name.
+        return VerifyStringAttribute(logRecord, "exception.type", "InvalidOperationException") &&
+               logRecord.Attributes.Count(value => value.Key == "exception.stacktrace") == 1 &&
+               logRecord.Attributes.Single(value => value.Key == "exception.stacktrace").Value.StringValue.StartsWith("System.InvalidOperationException: Example exception for testing", StringComparison.Ordinal);
     }
 
     private static bool VerifyTraceContext(LogRecord logRecord)
