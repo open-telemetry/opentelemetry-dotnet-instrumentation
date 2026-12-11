@@ -21,7 +21,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 #### Dependency updates
 
 - Following packages updated
-  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`.
+  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`,
+  - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.21.0-beta.2`.
 - .NET Framework only, following packages updated
   - `Microsoft.Bcl.AsyncInterfaces` from `11.0.0` to `11.0.1`,
   - `Microsoft.Extensions.Configuration` from `11.0.0` to `11.0.1`,

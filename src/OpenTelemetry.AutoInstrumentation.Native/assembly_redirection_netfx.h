@@ -43,7 +43,7 @@
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
         { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
         { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
         { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \
@@ -191,7 +191,7 @@
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
         { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
         { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
         { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \
@@ -338,7 +338,7 @@
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
         { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
         { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
         { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \
@@ -403,7 +403,7 @@
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1617} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
         { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
         { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
         { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \

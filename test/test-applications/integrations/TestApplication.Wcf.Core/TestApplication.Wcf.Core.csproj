@@ -7,5 +7,7 @@
     <PackageReference Include="CoreWCF.Http" VersionOverride="$(LibraryVersion)" />
     <PackageReference Include="CoreWCF.NetTcp" VersionOverride="$(LibraryVersion)" />
     <PackageReference Include="CoreWCF.Primitives" VersionOverride="$(LibraryVersion)" />
+    <!-- Microsoft.Bcl.Cryptography is a transitive package from CoreWCF.*. Needs update to fix https://github.com/advisories/GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 </Project>
