@@ -19,13 +19,13 @@ INativeSymbolResolver& SafeNativeWalkService::GetSymbolResolver()
     return NativeSymbolResolver::Instance();
 }
 
-HRESULT SafeNativeWalkService::ContinueFromProbedFrame0(ThreadGuard&                              threadGuard,
+HRESULT SafeNativeWalkService::ContinueFromProbedFrame0(ThreadSuspensionGuard&                    threadGuard,
                                                         ThreadID                                  managedThreadId,
                                                         const CONTEXT&                            ctx,
                                                         const continuous_profiler::CapturedFrame& frame0,
                                                         StackSnapshotCallbackContext*             clientData)
 {
-    // ThreadGuard kept in the signature as a compile-time suspension
+    // ThreadSuspensionGuard kept in the signature as a compile-time suspension
     // contract. The body relies on the target remaining suspended for
     // the full duration via the caller's RAII scope.
     (void)threadGuard;

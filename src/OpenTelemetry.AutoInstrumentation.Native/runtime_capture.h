@@ -15,6 +15,7 @@
 //   * RequestShutdown / WaitForShutdown (terminal cancellation and join)
 
 #include <memory>
+#include <cstddef>
 #include <corhlpr.h>
 #include <corprof.h>
 
@@ -31,7 +32,7 @@ public:
     /// <summary>
     /// Bring the runtime to a state where one or more stacks can be walked.
     /// ClrRuntimeCapture: profiler-API SuspendRuntime (seedless DSS is safe
-    ///   under runtime suspension; probes only run in the native-walk fallback).
+    ///   under runtime suspension; a CloseHandle probe runs before capture).
     /// NetFxRuntimeCapture: S_OK (suspension is per-thread, done in CaptureStack).
     /// </summary>
     virtual HRESULT SuspendRuntime() = 0;
@@ -43,9 +44,44 @@ public:
     virtual void ResumeRuntime() noexcept = 0;
 
     /// <summary>
-    /// Capture exactly one managed thread's stack.  Implementation handles
-    /// thread resolution, per-thread suspension, safety checks, and the
-    /// DSS (or future native-walk fallback) internally.
+    /// Check whether prior cleanup has settled before suspending anything.
+    /// </summary>
+    virtual bool CanStartCapture() const noexcept
+    {
+        return true;
+    }
+
+    // Wait outside capture locks for the runtime's worker to accept work.
+    virtual bool WaitForCaptureReady() noexcept
+    {
+        return true;
+    }
+
+    /// <summary>
+    /// True after an unconfirmed suspension release or abandoned handle.
+    /// Implementations must keep this state terminal for their lifetime.
+    /// </summary>
+    virtual bool IsTerminallyFaulted() const noexcept
+    {
+        return false;
+    }
+
+    /// <summary>
+    /// Capture exactly one managed thread's stack. Implementations return
+    /// S_OK when capture completes, S_FALSE when this target is skipped, or a
+    /// failed HRESULT for a target-local failure. The orchestrator continues
+    /// the cohort for all three outcomes unless clientData requests
+    /// cancellation; cancellation aborts the cohort and discards its partial
+    /// result. Unexpected C++ exceptions propagate to the orchestrator,
+    /// which also cancels and discards the cohort.
+    ///
+    /// The implementation handles thread resolution, per-thread suspension,
+    /// safety checks, and DSS (or a native-walk fallback) internally.
+    /// A failed target CloseHandle probe skips the walk. After releasing
+    /// thread suspensions, use the worker to close handles after a failed
+    /// CloseHandle probe and close directly otherwise. Continue only
+    /// after a confirmed close. An unconfirmed release or abandoned handle
+    /// also stops future captures.
     /// </summary>
     virtual HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) = 0;
 
@@ -53,7 +89,10 @@ public:
     /// Reports whether runtime-specific capture dependencies are ready for activation.
     /// Implementations without an auxiliary worker are ready by default.
     /// </summary>
-    virtual bool IsReady() noexcept { return true; }
+    virtual bool IsReady() noexcept
+    {
+        return true;
+    }
 
     // Lifecycle notifications routed from ICorProfilerCallback.
     // Default no-op; NetFxRuntimeCapture overrides for canary tracking.
@@ -69,9 +108,10 @@ public:
     virtual void RequestShutdown() noexcept = 0;
 
     /// <summary>
-    /// Waits for runtime-specific capture workers to finish after RequestShutdown.
+    /// Waits for workers after RequestShutdown. Returns false if a blocked
+    /// CloseHandle probe must retain its state past shutdown.
     /// </summary>
-    virtual void WaitForShutdown() noexcept = 0;
+    virtual bool WaitForShutdown() noexcept = 0;
 };
 
 } // namespace ProfilerStackCapture

@@ -37,12 +37,19 @@ public:
     /// Implementation owns all suspension/resume logic.
     virtual HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, StackCaptureRequest* request) = 0;
 
+    /// @brief Wait outside capture locks for the next cohort. False ends periodic sampling.
+    virtual bool WaitForCaptureReady() noexcept
+    {
+        return true;
+    }
+
     /// @brief Request terminal shutdown, stop admitting capture work, and release implementation-specific waiters.
     /// Must be idempotent and non-blocking, and must not destroy the stable callback target.
     virtual void RequestShutdown() noexcept = 0;
 
-    /// @brief Wait for implementation-specific capture workers to finish after RequestShutdown.
-    virtual void WaitForShutdown() noexcept = 0;
+    /// @brief Wait for capture workers after RequestShutdown. Returns false if
+    /// a blocked CloseHandle probe must retain its state past shutdown.
+    virtual bool WaitForShutdown() noexcept = 0;
 
     /// @brief Resolve a native IP to a human-readable symbol name.
     virtual HRESULT ResolveNativeSymbolName(UINT_PTR instructionPointer, trace::WSTRING& outName) = 0;

@@ -9,6 +9,7 @@
 
 #if defined(_WIN32)
 
+#include <cstdint>
 #include <windows.h>
 
 namespace ProfilerStackCapture
@@ -25,30 +26,141 @@ inline bool IsValidThreadHandle(HANDLE h) noexcept
     return h != nullptr && h != INVALID_HANDLE_VALUE;
 }
 
+struct ThreadOperations
+{
+    decltype(&::OpenThread)          open         = ::OpenThread;
+    decltype(&::GetLastError)        getLastError = ::GetLastError;
+    decltype(&::CloseHandle)         close        = ::CloseHandle;
+    decltype(&::SuspendThread)       suspend      = ::SuspendThread;
+    decltype(&::ResumeThread)        resume       = ::ResumeThread;
+    decltype(&::GetThreadContext)    getContext   = ::GetThreadContext;
+    decltype(&::WaitForSingleObject) wait         = ::WaitForSingleObject;
+};
 
-/// @brief RAII guard for Win32 SuspendThread / ResumeThread.
-/// Opens the thread handle, suspends on construction, resumes on destruction.
-/// Move-only to prevent double-resume.
-class ScopedThreadSuspend
+enum class CloseDisposition : uint8_t
+{
+    Direct,
+    Worker,
+    Abandon
+};
+
+// One target's cleanup disposition, shared by its suspension guards and probes.
+class ThreadCaptureState
 {
 public:
-    explicit ScopedThreadSuspend(DWORD nativeThreadId);
-    ~ScopedThreadSuspend();
-    ScopedThreadSuspend(const ScopedThreadSuspend&)            = delete;
-    ScopedThreadSuspend& operator=(const ScopedThreadSuspend&) = delete;
-    ScopedThreadSuspend(ScopedThreadSuspend&&) noexcept;
-    ScopedThreadSuspend& operator=(ScopedThreadSuspend&&) noexcept;
+    enum class ContextFailureCleanup : uint8_t
+    {
+        Direct,
+        Worker
+    };
 
-    bool IsSuspended() const noexcept;
+    explicit ThreadCaptureState(ContextFailureCleanup contextFailureCleanup = ContextFailureCleanup::Direct) noexcept
+        : contextFailureCleanup_(contextFailureCleanup)
+    {
+    }
 
-    // Captures CONTEXT of the suspended thread. Returns false if not suspended
-    // or if GetThreadContext fails. Safe to call only while guard is live.
-    bool GetContext(CONTEXT& ctx) const noexcept;
+    void RequireWorkerClose() noexcept
+    {
+        if (disposition_ != CloseDisposition::Abandon)
+            disposition_ = CloseDisposition::Worker;
+    }
+
+    void RecordCloseProbeSuccess() noexcept
+    {
+        if (disposition_ == CloseDisposition::Worker)
+            disposition_ = CloseDisposition::Direct;
+    }
+
+    void RecordContextFailureAfterSuspend() noexcept
+    {
+        if (contextFailureCleanup_ == ContextFailureCleanup::Worker)
+            RequireWorkerClose();
+    }
+
+    void RecordThreadResumeFailure() noexcept
+    {
+        disposition_ = CloseDisposition::Abandon;
+    }
+
+    CloseDisposition Disposition() const noexcept
+    {
+        return disposition_;
+    }
 
 private:
+    ContextFailureCleanup contextFailureCleanup_;
+    CloseDisposition      disposition_ = CloseDisposition::Direct;
+};
 
-    HANDLE threadHandle_ = nullptr;
-    bool   suspended_    = false;
+// Owns an open thread handle through suspension and cleanup.
+class ThreadCaptureHandle
+{
+public:
+    ThreadCaptureHandle(DWORD nativeThreadId, const ThreadOperations& operations) noexcept;
+    ~ThreadCaptureHandle() noexcept;
+    ThreadCaptureHandle(const ThreadCaptureHandle&)            = delete;
+    ThreadCaptureHandle& operator=(const ThreadCaptureHandle&) = delete;
+
+    explicit operator bool() const noexcept
+    {
+        return IsOpen();
+    }
+    // S_OK while open, S_FALSE for a missing thread, or E_FAIL otherwise.
+    HRESULT Status() const noexcept
+    {
+        return IsOpen() ? S_OK : openFailure_;
+    }
+    bool Close() noexcept;
+    // Disarm synchronous cleanup when the handle cannot safely be closed.
+    void Abandon() noexcept;
+
+private:
+    friend class StackWalkGuard;
+    friend class ThreadSuspensionGuard;
+
+    HANDLE Release() noexcept;
+    bool   IsOpen() const noexcept
+    {
+        return IsValidThreadHandle(handle_);
+    }
+
+    const ThreadOperations& operations_;
+    HANDLE                  handle_;
+    HRESULT                 openFailure_ = E_FAIL;
+};
+
+// Borrows a capture handle and owns exactly one increment of its suspend count.
+// Acquisition checks thread liveness and gets its context. Scope exit releases
+// any suspend count still owed and records an unconfirmed resume.
+class ThreadSuspensionGuard
+{
+public:
+    ThreadSuspensionGuard(const ThreadCaptureHandle& thread, ThreadCaptureState& state) noexcept;
+    ~ThreadSuspensionGuard() noexcept;
+    ThreadSuspensionGuard(const ThreadSuspensionGuard&)            = delete;
+    ThreadSuspensionGuard& operator=(const ThreadSuspensionGuard&) = delete;
+
+    explicit operator bool() const noexcept
+    {
+        return status_ == S_OK;
+    }
+    // S_OK with a usable context, S_FALSE for an exited thread, or E_FAIL.
+    HRESULT Status() const noexcept
+    {
+        return status_;
+    }
+    const CONTEXT& Context() const noexcept
+    {
+        return context_;
+    }
+
+private:
+    const ThreadCaptureHandle& thread_;
+    ThreadCaptureState&        state_;
+    HRESULT                    status_               = E_FAIL;
+    DWORD                      previousSuspendCount_ = 0;
+    CONTEXT                    context_              = {};
+    bool                       ownsSuspendIncrement_ = false;
 };
 
 } // namespace ProfilerStackCapture

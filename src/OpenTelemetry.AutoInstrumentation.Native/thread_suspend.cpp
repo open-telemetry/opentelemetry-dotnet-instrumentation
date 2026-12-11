@@ -5,82 +5,106 @@
 
 #include "thread_suspend.h"
 
+#include <utility>
+
 namespace ProfilerStackCapture
 {
 
-ScopedThreadSuspend::ScopedThreadSuspend(DWORD nativeThreadId)
-    : threadHandle_(OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, nativeThreadId))
+ThreadCaptureHandle::ThreadCaptureHandle(DWORD nativeThreadId, const ThreadOperations& operations) noexcept
+    : operations_(operations)
+    , handle_(operations_.open(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, nativeThreadId))
 {
-    if (!IsValidThreadHandle(threadHandle_))
+    if (IsOpen())
+        return;
+
+    const DWORD error = operations_.getLastError();
+    if (error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_FOUND)
+        openFailure_ = S_FALSE;
+}
+
+ThreadCaptureHandle::~ThreadCaptureHandle() noexcept
+{
+    Close();
+}
+
+bool ThreadCaptureHandle::Close() noexcept
+{
+    return !IsOpen() || operations_.close(std::exchange(handle_, nullptr)) != FALSE;
+}
+
+void ThreadCaptureHandle::Abandon() noexcept
+{
+    (void)Release();
+}
+
+HANDLE ThreadCaptureHandle::Release() noexcept
+{
+    return std::exchange(handle_, nullptr);
+}
+
+ThreadSuspensionGuard::ThreadSuspensionGuard(const ThreadCaptureHandle& thread, ThreadCaptureState& state) noexcept
+    : thread_(thread), state_(state)
+{
+    if (!thread_)
     {
         return;
     }
 
-    suspended_ = SuspendThread(threadHandle_) != static_cast<DWORD>(-1);
-    if (!suspended_)
+    const DWORD waitResult = thread_.operations_.wait(thread_.handle_, 0);
+    if (waitResult == WAIT_OBJECT_0)
     {
-        CloseHandle(threadHandle_);
-        threadHandle_ = INVALID_HANDLE_VALUE;
+        status_ = S_FALSE;
+        return;
     }
-}
-
-ScopedThreadSuspend::~ScopedThreadSuspend()
-{
-    if (IsValidThreadHandle(threadHandle_))
+    if (waitResult != WAIT_TIMEOUT)
     {
-        if (suspended_)
+        return;
+    }
+
+    // The thread can still exit between the liveness check and SuspendThread.
+    previousSuspendCount_ = thread_.operations_.suspend(thread_.handle_);
+    if (previousSuspendCount_ == static_cast<DWORD>(-1))
+    {
+        if (thread_.operations_.wait(thread_.handle_, 0) == WAIT_OBJECT_0)
+            status_ = S_FALSE;
+        return;
+    }
+
+    ownsSuspendIncrement_ = true;
+    context_.ContextFlags = CONTEXT_FULL;
+    if (thread_.operations_.getContext(thread_.handle_, &context_) == FALSE)
+    {
+        if (thread_.operations_.wait(thread_.handle_, 0) == WAIT_OBJECT_0)
         {
-            ResumeThread(threadHandle_);
+            // A terminated thread has no suspend count left to release.
+            ownsSuspendIncrement_ = false;
+            status_               = S_FALSE;
         }
-
-        CloseHandle(threadHandle_);
-    }
-}
-
-ScopedThreadSuspend::ScopedThreadSuspend(ScopedThreadSuspend&& other) noexcept
-    : threadHandle_(other.threadHandle_), suspended_(other.suspended_)
-{
-    other.threadHandle_ = INVALID_HANDLE_VALUE;
-    other.suspended_    = false;
-}
-
-ScopedThreadSuspend& ScopedThreadSuspend::operator=(ScopedThreadSuspend&& other) noexcept
-{
-    if (this != &other)
-    {
-        if (IsValidThreadHandle(threadHandle_))
+        else
         {
-            if (suspended_)
-            {
-                ResumeThread(threadHandle_);
-            }
-
-            CloseHandle(threadHandle_);
+            state_.RecordContextFailureAfterSuspend();
         }
-
-        threadHandle_       = other.threadHandle_;
-        suspended_          = other.suspended_;
-        other.threadHandle_ = INVALID_HANDLE_VALUE;
-        other.suspended_    = false;
+        return;
     }
 
-    return *this;
+    status_ = S_OK;
 }
 
-bool ScopedThreadSuspend::IsSuspended() const noexcept
+ThreadSuspensionGuard::~ThreadSuspensionGuard() noexcept
 {
-    return suspended_;
-}
-bool ScopedThreadSuspend::GetContext(CONTEXT& ctx) const noexcept
-{
-    if (!suspended_ || !IsValidThreadHandle(threadHandle_))
+    if (!ownsSuspendIncrement_)
+        return;
+
+    // Never retry ResumeThread. A mismatched return may mean another actor
+    // changed the suspend count, so a second call could remove its increment.
+    const DWORD resumeResult = thread_.operations_.resume(thread_.handle_);
+    if (resumeResult == static_cast<DWORD>(-1) || resumeResult != previousSuspendCount_ + 1)
     {
-        return false;
+        if (thread_.operations_.wait(thread_.handle_, 0) != WAIT_OBJECT_0)
+            state_.RecordThreadResumeFailure();
     }
-    ctx.ContextFlags = CONTEXT_FULL;
-
-    return GetThreadContext(threadHandle_, &ctx) != 0;
 }
+
 } // namespace ProfilerStackCapture
 
 #endif // defined(_WIN32)

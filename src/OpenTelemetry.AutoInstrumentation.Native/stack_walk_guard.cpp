@@ -12,6 +12,7 @@
 #endif
 
 #include <vector>
+#include <utility>
 
 namespace ProfilerStackCapture
 {
@@ -28,6 +29,8 @@ const char* StackWalkGuard::ProbeResultName(ProbeResult result) noexcept
             return "Stopping";
         case ProbeResult::HeapOrStlLockTimeout:
             return "HeapOrStlLockTimeout";
+        case ProbeResult::CloseHandleProbeTimeout:
+            return "CloseHandleProbeTimeout";
         case ProbeResult::CanaryDssTimeout:
             return "CanaryDssTimeout";
 #if defined(_M_AMD64)
@@ -51,6 +54,8 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
     {
         case ProbeStage::HeapOrStlGate:
             return ProbeResult::HeapOrStlLockTimeout;
+        case ProbeStage::CloseHandle:
+            return ProbeResult::CloseHandleProbeTimeout;
         case ProbeStage::CanaryDss:
             return ProbeResult::CanaryDssTimeout;
 #if defined(_M_AMD64)
@@ -71,19 +76,27 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
 
 StackWalkGuard::StackWalkGuard(IProfilerApi*             profilerApi,
                                std::chrono::milliseconds park_timeout,
-                               std::chrono::milliseconds probe_timeout)
-    : api_(profilerApi), park_timeout_(park_timeout), probe_timeout_(probe_timeout)
+                               std::chrono::milliseconds probe_timeout,
+                               ThreadOperations          threadOperations)
+    : api_(profilerApi), park_timeout_(park_timeout), probe_timeout_(probe_timeout), threadOperations_(threadOperations)
 {
     // A native thread entry point must not allow a C++ exception to escape: std::thread
     // converts that into std::terminate. WorkerLoop owns that boundary and publishes
     // a terminal failure if its core loop throws.
     worker_ = std::make_unique<std::thread>([this]() noexcept { WorkerLoop(); });
+    // Acquire the reference before any probe can get stuck inside a hook.
+    // The timeout path keeps the guard and this reference for process lifetime.
+    static const int moduleAnchor = 0;
+    ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&moduleAnchor),
+                         &moduleReference_);
 }
 
 StackWalkGuard::~StackWalkGuard()
 {
     RequestShutdown();
     WaitForShutdown();
+    if (moduleReference_ != nullptr)
+        ::FreeLibrary(moduleReference_);
 }
 
 void StackWalkGuard::WaitForShutdown() noexcept
@@ -91,6 +104,30 @@ void StackWalkGuard::WaitForShutdown() noexcept
     if (worker_ && worker_->joinable())
         worker_->join();
     worker_.reset();
+}
+
+bool StackWalkGuard::WaitForShutdown(std::unique_ptr<StackWalkGuard>& guard, DWORD closeHandleTimeoutMs) noexcept
+{
+    if (guard == nullptr)
+        return true;
+
+    if (guard->moduleReference_ != nullptr && guard->worker_ && guard->worker_->joinable() &&
+        ::WaitForSingleObject(guard->worker_->native_handle(), closeHandleTimeoutMs) == WAIT_TIMEOUT)
+    {
+        std::lock_guard<std::mutex> lock(guard->mutex_);
+        if (guard->state_ == State::Stopping && guard->GetStage() == ProbeStage::CloseHandle)
+        {
+            // This path is inside Win32 only. Stopping prevents it from
+            // publishing a result or doing any more profiler work on return.
+            // Do not destroy its state or close its thread handle here.
+            guard->api_ = nullptr;
+            (void)guard.release();
+            return false;
+        }
+    }
+
+    guard->WaitForShutdown();
+    return true;
 }
 
 void StackWalkGuard::RequestShutdown() noexcept
@@ -125,10 +162,29 @@ bool StackWalkGuard::WaitForInitialization() noexcept
 bool StackWalkGuard::IsIdle() const noexcept
 {
     std::lock_guard<std::mutex> lk(mutex_);
-    return state_ == State::Idle;
+    return IsIdleLocked();
 }
 
-bool StackWalkGuard::Schedule(const ProbeRequest& req)
+bool StackWalkGuard::IsIdleLocked() const noexcept
+{
+    return state_ == State::Idle && closeRequest_.Empty() && !closeFailed_;
+}
+
+bool StackWalkGuard::WaitForCaptureReady() noexcept
+{
+    try
+    {
+        std::unique_lock<std::mutex> lk(mutex_);
+        cv_.wait(lk, [this] { return IsIdleLocked() || state_ == State::Stopping; });
+        return IsIdleLocked();
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool StackWalkGuard::Schedule(const ProbeRequest& req, std::chrono::milliseconds waitTimeout)
 {
     std::unique_lock<std::mutex> lk(mutex_);
 
@@ -137,10 +193,9 @@ bool StackWalkGuard::Schedule(const ProbeRequest& req)
     // worker is quiescent and any stale result_ is about to be overwritten
     // below. If the worker is still Running (draining an abandoned previous
     // round), park until it reaches Idle or park_timeout_ elapses.
-    const bool ready =
-        cv_.wait_for(lk, park_timeout_, [this] { return state_ == State::Idle || state_ == State::Stopping; });
+    const bool ready = cv_.wait_for(lk, waitTimeout, [this] { return IsIdleLocked() || state_ == State::Stopping; });
 
-    if (!ready || state_ == State::Stopping)
+    if (!ready || !IsIdleLocked())
     {
         return false;
     }
@@ -155,7 +210,7 @@ bool StackWalkGuard::Schedule(const ProbeRequest& req)
     // round cannot leak into the next timeout classification.
     active_stage_.store(ProbeStage::None, std::memory_order_relaxed);
     state_ = State::Scheduled;
-    cv_.notify_one();
+    cv_.notify_all();
     return true;
 }
 
@@ -164,7 +219,75 @@ bool StackWalkGuard::ScheduleDssProbe(ThreadID canary)
     ProbeRequest req;
     req.kind   = ProbeKind::CanaryDss;
     req.canary = canary;
-    return Schedule(req);
+    return Schedule(req, park_timeout_);
+}
+
+bool StackWalkGuard::ScheduleCloseHandleProbe()
+{
+    ProbeRequest req;
+    req.kind = ProbeKind::CloseHandle;
+    return Schedule(req, std::chrono::milliseconds::zero());
+}
+
+StackWalkGuard::ProbeResult StackWalkGuard::ProbeCloseHandle()
+{
+    return ScheduleCloseHandleProbe() ? AwaitProbeResult() : ProbeResult::Failed;
+}
+
+bool StackWalkGuard::ProbeCloseHandle(ThreadCaptureState& state)
+{
+    // A throwing probe also leaves the close unconfirmed.
+    state.RequireWorkerClose();
+    if (ProbeCloseHandle() != ProbeResult::Success)
+        return false;
+    state.RecordCloseProbeSuccess();
+    return true;
+}
+
+bool StackWalkGuard::PostClose(ThreadCaptureHandle& first, ThreadCaptureHandle* second) noexcept
+{
+    const bool hasFirst  = static_cast<bool>(first);
+    const bool hasSecond = second != nullptr && *second;
+    if (!hasFirst && !hasSecond)
+        return false;
+
+    try
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (state_ == State::Stopping || !closeRequest_.Empty() || closeFailed_)
+            return false;
+
+        closeRequest_ = {hasFirst ? first.Release() : second->Release(),
+                         hasFirst && hasSecond ? second->Release() : nullptr};
+        cv_.notify_all();
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+StackWalkGuard::CloseResult StackWalkGuard::WaitForClose() noexcept
+{
+    try
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait_for(lock, probe_timeout_, [this] { return closeRequest_.Empty() || state_ == State::Stopping; });
+        if (closeFailed_)
+            return CloseResult::Failed;
+        return closeRequest_.Empty() && state_ != State::Stopping ? CloseResult::Closed : CloseResult::Unconfirmed;
+    }
+    catch (...)
+    {
+        return CloseResult::Unconfirmed;
+    }
+}
+
+bool StackWalkGuard::HasCloseFailed() const noexcept
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return closeFailed_;
 }
 
 #if defined(_M_AMD64)
@@ -181,7 +304,7 @@ bool StackWalkGuard::ScheduleRtlFrame0Probe(CONTEXT* ctx, continuous_profiler::C
     // early on timeout or shutdown, so the worker must never read caller-owned
     // storage after Schedule returns. The pointers remain commit-only outputs.
     req.staged_ctx = *ctx;
-    return Schedule(req);
+    return Schedule(req, park_timeout_);
 }
 
 StackWalkGuard::ProbeResult StackWalkGuard::AwaitRtlFrame0ProbeResult()
@@ -213,7 +336,7 @@ StackWalkGuard::ProbeResult StackWalkGuard::AwaitProbeResult()
         result_                         = timeoutResult;
 
         // Do NOT log or allocate here. Target is still suspended;
-        // caller logs after ThreadGuard unwind resumes it.
+        // caller logs after ThreadSuspensionGuard unwind resumes it.
         return timeoutResult;
     }
 
@@ -234,8 +357,9 @@ void StackWalkGuard::WorkerLoop() noexcept
         try
         {
             std::lock_guard<std::mutex> lk(mutex_);
-            result_ = ProbeResult::Failed;
-            state_  = State::Stopping;
+            result_      = ProbeResult::Failed;
+            closeFailed_ = closeFailed_ || !closeRequest_.Empty();
+            state_       = State::Stopping;
             SetStage(ProbeStage::None);
         }
         catch (...)
@@ -287,30 +411,71 @@ void StackWalkGuard::WorkerLoopCore()
     }
     cv_.notify_all();
 
-    if (FAILED(initializeResult))
-    {
-        return;
-    }
+    if (SUCCEEDED(initializeResult))
+        ProcessRequests();
+}
 
+void StackWalkGuard::ProcessRequests()
+{
     for (;;)
     {
         ProbeRequest req;
+        HANDLE       handleToClose = nullptr;
 
         // Wait for a new request (or shutdown).
         {
             std::unique_lock<std::mutex> lk(mutex_);
-            cv_.wait(lk, [this] { return state_ == State::Scheduled || state_ == State::Stopping; });
+            cv_.wait(lk, [this]
+                     { return state_ == State::Scheduled || state_ == State::Stopping || !closeRequest_.Empty(); });
 
             if (state_ == State::Stopping)
                 break;
 
-            // Consume the scheduled request exactly once. Schedule() owns
-            // abandon_ initialization for each new round.
-            req    = req_; // POD copy under lock; no allocation
+            if (state_ == State::Scheduled)
+            {
+                // An unclaimed probe can be dropped after its caller times out.
+                // Any actual close request stays pending for the next iteration.
+                if (abandon_)
+                {
+                    state_ = State::Idle;
+                    cv_.notify_all();
+                    continue;
+                }
+                req = req_;
+            }
+            else
+            {
+                handleToClose = closeRequest_.current;
+            }
             state_ = State::Running;
+            if (req.kind == ProbeKind::CloseHandle || handleToClose != nullptr)
+                SetStage(ProbeStage::CloseHandle);
         }
 
-        // COMPULSORY STL gate runs HERE, in WorkerLoop, NOT inside the
+        if (handleToClose != nullptr)
+        {
+            const bool closed = threadOperations_.close != nullptr && threadOperations_.close(handleToClose) != FALSE;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                // Keep the slot occupied between closes. The next loop
+                // checks Stopping under the mutex before claiming the next handle.
+                closeRequest_.current = std::exchange(closeRequest_.next, nullptr);
+                closeFailed_          = !closed;
+                if (!closed)
+                    state_ = State::Stopping;
+                else if (state_ != State::Stopping && closeRequest_.Empty())
+                {
+                    state_ = State::Idle;
+                }
+                SetStage(ProbeStage::None);
+            }
+            cv_.notify_all();
+            continue;
+        }
+
+        // CloseHandle is probed first so a blocked CloseHandle fence is
+        // detected as soon as possible after suspension. Other operations
+        // use the compulsory STL gate HERE, in WorkerLoop, NOT inside the
         // per-probe RunXxxChecks functions. Two reasons:
         //   1) MSVC C2712: a function that uses __try / __except cannot
         //      also contain auto objects with non-trivial destructors.
@@ -329,36 +494,44 @@ void StackWalkGuard::WorkerLoopCore()
         //      the target stays suspended.
         // Cooperative: if the orchestrator abandoned us while we were
         // blocked on the heap CS, bail before dispatching the probe.
-        SetStage(ProbeStage::HeapOrStlGate);
-        try
+        bool ok = false;
+        if (req.kind == ProbeKind::CloseHandle)
         {
-            std::vector<int> v{1, 2, 3};
+            ok = RunChecks(req);
         }
-        catch (...)
+        else
         {
+            SetStage(ProbeStage::HeapOrStlGate);
+            try
+            {
+                std::vector<int> v{1, 2, 3};
+            }
+            catch (...)
+            {
+                {
+                    std::lock_guard<std::mutex> lk(mutex_);
+                    // Stop is terminal; exception recovery must never republish Idle.
+                    if (state_ == State::Stopping)
+                        break;
+
+                    result_ = ProbeResult::Failed;
+                    state_  = State::Idle;
+                    SetStage(ProbeStage::None);
+                }
+                cv_.notify_all();
+                continue;
+            }
+
+            bool gateOk;
             {
                 std::lock_guard<std::mutex> lk(mutex_);
-                // Stop is terminal; exception recovery must never republish Idle.
-                if (state_ == State::Stopping)
-                    break;
-
-                result_ = ProbeResult::Failed;
-                state_  = State::Idle;
-                SetStage(ProbeStage::None);
+                gateOk = !abandon_;
             }
-            cv_.notify_all();
-            continue;
-        }
 
-        bool gateOk;
-        {
-            std::lock_guard<std::mutex> lk(mutex_);
-            gateOk = !abandon_;
+            // Dispatch to the request-specific probe iff the STL gate passed.
+            // RunChecks may STAGE outputs into req.staged_* (RtlFrame0).
+            ok = gateOk && RunChecks(req);
         }
-
-        // Dispatch to the request-specific probe iff the STL gate passed.
-        // RunChecks may STAGE outputs into req.staged_* (RtlFrame0).
-        const bool ok = gateOk && RunChecks(req);
 
         // Publish verdict and return to Idle. The commit of staged
         // outputs to caller memory happens HERE, under mutex_, gated on
@@ -383,18 +556,21 @@ void StackWalkGuard::WorkerLoopCore()
             }
 #endif
 
-            result_ = success ? ProbeResult::Success : ProbeResult::Failed;
-            state_  = State::Idle;
+            if (!abandon_)
+                result_ = success ? ProbeResult::Success : ProbeResult::Failed;
+            state_ = State::Idle;
             SetStage(ProbeStage::None);
         }
         cv_.notify_all();
     }
 }
 
-bool StackWalkGuard::RunChecks(ProbeRequest& req) noexcept
+bool StackWalkGuard::RunChecks(ProbeRequest& req)
 {
     switch (req.kind)
     {
+        case ProbeKind::CloseHandle:
+            return RunCloseHandleChecks();
         case ProbeKind::CanaryDss:
             return RunCanaryChecks(req.canary);
 #if defined(_M_AMD64)
@@ -405,6 +581,37 @@ bool StackWalkGuard::RunChecks(ProbeRequest& req) noexcept
         default:
             return false;
     }
+}
+
+bool StackWalkGuard::RunCloseHandleChecks()
+{
+    if (threadOperations_.open == nullptr || threadOperations_.close == nullptr)
+    {
+        return false;
+    }
+
+    // Use a disposable handle owned by this worker. If the hook's fence is
+    // held by a suspended thread, this call blocks here; the caller times out,
+    // resumes the suspended thread, and the worker can then finish safely.
+    HANDLE probeHandle = threadOperations_.open(THREAD_QUERY_INFORMATION, FALSE, ::GetCurrentThreadId());
+    if (!IsValidThreadHandle(probeHandle))
+    {
+        return false;
+    }
+
+    if (threadOperations_.close(probeHandle) != FALSE)
+        return true;
+
+    // The handle may still be open. Stop admission to avoid accumulating
+    // disposable handles on subsequent probes.
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        closeFailed_ = true;
+        state_       = State::Stopping;
+        SetStage(ProbeStage::None);
+    }
+    cv_.notify_all();
+    return false;
 }
 
 bool StackWalkGuard::RunCanaryChecks(ThreadID canary) noexcept
@@ -488,7 +695,7 @@ bool StackWalkGuard::RunCanaryChecks(ThreadID canary) noexcept
 // Verdict durability: which proofs survive target resumption
 // ----------------------------------------------------------
 // The induction above holds WHILE the target stays suspended. The abandon
-// path (orchestrator timeout -> the caller's ThreadGuard RAII resumes the
+// path (orchestrator timeout -> the caller's ThreadSuspensionGuard RAII resumes the
 // target) can break that premise mid-probe, so every verdict is classified
 // by how it behaves once the target runs again:
 //

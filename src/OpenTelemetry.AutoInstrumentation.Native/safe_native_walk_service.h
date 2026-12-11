@@ -31,9 +31,9 @@ struct NativeWalkResult
 ///   - Hand off to seeded DoStackSnapshot at the boundary.
 ///
 /// Out of scope (owned by the caller):
-///   - Target suspension (ThreadGuard, compile-time contract on every entry).
+///   - Target suspension (ThreadSuspensionGuard, compile-time contract on every entry).
 ///   - Hazard probing (StackWalkGuard, runs before this service is called).
-///   - Resume (ThreadGuard RAII).
+///   - Resume (ThreadSuspensionGuard RAII).
 ///
 /// Owns: nothing.
 /// Borrows: IProfilerApi, NativeSymbolResolver singleton.
@@ -50,7 +50,7 @@ public:
     ///        capture path; sole public entry post-probe.
     ///
     /// Pre: StackWalkGuard::AwaitRtlFrame0ProbeResult() returned ProbeResult::Success,
-    /// caller still holds target suspended via ThreadGuard, and ctx /
+    /// caller still holds target suspended via ThreadSuspensionGuard, and ctx /
     /// frame0 were populated by the probe.
     ///
     /// Branches:
@@ -73,7 +73,7 @@ public:
     ///                          (see Branches above).
     /// @param frame0            Probe-composed frame-0; dispatch selector.
     /// @param clientData        Caller's callback + frame slot. Mutated.
-    HRESULT ContinueFromProbedFrame0(ThreadGuard&                              threadGuard,
+    HRESULT ContinueFromProbedFrame0(ThreadSuspensionGuard&                    threadGuard,
                                      ThreadID                                  managedThreadId,
                                      const CONTEXT&                            ctx,
                                      const continuous_profiler::CapturedFrame& frame0,
@@ -89,13 +89,11 @@ private:
     ///        caller-stopped result (CORPROF_E_STACKSNAPSHOT_ABORTED ->
     ///        S_OK). Sole place that issues seeded DSS - shared by the
     ///        managed-frame-0 fast path and the post-walk handoff.
-    HRESULT IssueSeededDss(ThreadID managedThreadId, const CONTEXT& seedCtx,
-                           StackSnapshotCallbackContext* clientData);
+    HRESULT IssueSeededDss(ThreadID managedThreadId, const CONTEXT& seedCtx, StackSnapshotCallbackContext* clientData);
 
     /// @brief Walk native frames starting from the given context, stopping when
     ///        a managed frame is found. Emits native frames via clientData callback.
-    NativeWalkResult WalkNativeUntilManaged(const CONTEXT&                initialCtx,
-                                            StackSnapshotCallbackContext* clientData);
+    NativeWalkResult WalkNativeUntilManaged(const CONTEXT& initialCtx, StackSnapshotCallbackContext* clientData);
 };
 
 } // namespace ProfilerStackCapture
