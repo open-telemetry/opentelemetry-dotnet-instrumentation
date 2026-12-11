@@ -171,6 +171,22 @@ public class Log4NetBridgeTests : TestHelper
 
 #endif
 
+    [Fact]
+    [Trait("Category", "EndToEnd")]
+    public void CaptureLoggerProvider_IsCalledOnce_ForLog4NetBridgeProvider()
+    {
+        EnableBytecodeInstrumentation();
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_PLUGINS", "TestApplication.Log4NetBridge.LoggerProviderPlugin, TestApplication.Log4NetBridge, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
+
+        var (standardOutput, _, _) = RunTestApplication(new()
+        {
+            Arguments = "--api log4net"
+        });
+
+        Assert.Single(Regex.Matches(standardOutput, Regex.Escape("LoggerProviderPlugin.CaptureLoggerProvider() invoked.")));
+    }
+
     [Theory]
     [Trait("Category", "EndToEnd")]
     [MemberData(nameof(LibraryVersion.log4net), MemberType = typeof(LibraryVersion))]
