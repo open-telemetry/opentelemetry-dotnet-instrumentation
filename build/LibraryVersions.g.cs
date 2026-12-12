@@ -217,6 +217,13 @@ public static partial class LibraryVersion
             ]
         },
         {
+            "TestApplication.Xms",
+            [
+                new("9.4.3"),
+                new("10.0.1"),
+            ]
+        },
+        {
             "TestApplication.AssemblyRedirection",
             [
                 new("6.0.0", supportedFrameworks: [ "net462" ]),
