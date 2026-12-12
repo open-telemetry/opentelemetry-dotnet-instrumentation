@@ -74,6 +74,8 @@ public sealed class SettingsTests
         Assert.Empty(settings.InstrumentationOptions.HttpInstrumentationCaptureResponseHeaders);
         Assert.False(settings.InstrumentationOptions.NpgsqlContextPropagation);
         Assert.False(settings.InstrumentationOptions.OracleMdaSetDbStatementForText);
+        Assert.False(settings.InstrumentationOptions.XmsExperimentalSpanAttributes);
+        Assert.False(settings.InstrumentationOptions.WmqExperimentalSpanAttributes);
 
         Assert.NotNull(settings.OtlpSettings);
         Assert.Equal(OtlpExportProtocol.HttpProtobuf, settings.OtlpSettings.Protocol);
@@ -342,6 +344,8 @@ public sealed class SettingsTests
 #endif
     [InlineData("ADONET", TracerInstrumentation.AdoNet)]
     [InlineData("SQLITE", TracerInstrumentation.Sqlite)]
+    [InlineData("XMS", TracerInstrumentation.Xms)]
+    [InlineData("WMQ", TracerInstrumentation.Wmq)]
     internal void TracerSettings_Instrumentations_SupportedValues(string tracerInstrumentation, TracerInstrumentation expectedTracerInstrumentation)
     {
         using var envScope = new EnvironmentScope(new Dictionary<string, string?>()
@@ -402,6 +406,36 @@ public sealed class SettingsTests
         var settings = Settings.FromDefaultSources<MetricSettings>(false);
 
         Assert.Equal([expectedMetricInstrumentation], settings.EnabledInstrumentations);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    internal void XmsExperimentalSpanAttributes_DependsOnCorrespondingEnvVariable(string value, bool expectedValue)
+    {
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            { ConfigurationKeys.Traces.InstrumentationOptions.XmsExperimentalSpanAttributes, value }
+        });
+
+        var settings = Settings.FromDefaultSources<TracerSettings>(false);
+
+        Assert.Equal(expectedValue, settings.InstrumentationOptions.XmsExperimentalSpanAttributes);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    internal void WmqExperimentalSpanAttributes_DependsOnCorrespondingEnvVariable(string value, bool expectedValue)
+    {
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            { ConfigurationKeys.Traces.InstrumentationOptions.WmqExperimentalSpanAttributes, value }
+        });
+
+        var settings = Settings.FromDefaultSources<TracerSettings>(false);
+
+        Assert.Equal(expectedValue, settings.InstrumentationOptions.WmqExperimentalSpanAttributes);
     }
 
     [Theory]

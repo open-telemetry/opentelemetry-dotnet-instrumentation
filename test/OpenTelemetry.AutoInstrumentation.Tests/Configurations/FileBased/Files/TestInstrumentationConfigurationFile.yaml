@@ -23,6 +23,10 @@ instrumentation/development:
         context_propagation: true
       sqlclient:
         netfx_ilrewrite_enabled: true
+      xms:
+        experimental_span_attributes: true
+      wmq:
+        experimental_span_attributes: true
     logs:
       log4net:
         bridge_enabled: true

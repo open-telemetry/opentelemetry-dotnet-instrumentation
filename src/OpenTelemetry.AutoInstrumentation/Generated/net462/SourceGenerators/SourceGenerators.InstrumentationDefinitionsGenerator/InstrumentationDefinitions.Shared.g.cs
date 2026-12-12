@@ -1034,6 +1034,127 @@ internal static partial class InstrumentationDefinitions
                 nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("System.ServiceModel"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("System.ServiceModel.ServiceHostBase"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("InitializeDescription"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "System.ServiceModel.UriSchemeKeyedCollection"), 2, 4, 0, 0, 4, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wcf.Service.ServiceHostIntegration"), 0, categories));
             }
         }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Get"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQGetMessageOptions", "System.Int32"), 4, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationGetIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQDestination"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions"), 3, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.DestinationPutIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Wmq))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmdnetstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.WMQ.MQQueueManager"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Put"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "System.Int32", "System.String", "System.String", "System.String", "IBM.WMQ.MQMessage", "IBM.WMQ.MQPutMessageOptions", "System.String"), 8, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Wmq.Integrations.QueueManagerPutIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageConsumerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Receive"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("IBM.XMS.IMessage"), 1, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ConsumerReceiveIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageConsumerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("ReceiveNoWait"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("IBM.XMS.IMessage"), 1, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ConsumerReceiveIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageConsumerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Receive"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("IBM.XMS.IMessage", "System.Int64"), 2, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ConsumerReceiveTimeoutIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsProviderMessageListener"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OnMessage"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.XMS.Provider.ProviderMessage"), 2, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.MessageListenerOnMessageIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageProducerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Send"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.XMS.IDestination", "IBM.XMS.IMessage"), 3, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ProducerSendDestinationMessageIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageProducerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Send"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.XMS.IDestination", "IBM.XMS.IMessage", "IBM.XMS.DeliveryMode", "System.Int32", "System.Int64"), 6, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ProducerSendDestinationMessageWithOptionsIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageProducerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Send"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.XMS.IMessage"), 2, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ProducerSendMessageIntegration"), 0, categories));
+            }
+        }
+        {
+            uint categories = 0;
+            if (tracerSettings.TracesEnabled && tracerSettings.EnabledInstrumentations.Contains(TracerInstrumentation.Xms))
+            {
+                categories |= 1u;
+            }
+            if (categories != 0)
+            {
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("amqmxmsstd"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("IBM.XMS.Client.Impl.XmsMessageProducerImpl"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Send"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void", "IBM.XMS.IMessage", "IBM.XMS.DeliveryMode", "System.Int32", "System.Int64"), 5, 9, 0, 0, 10, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.Xms.Integrations.ProducerSendMessageWithOptionsIntegration"), 0, categories));
+            }
+        }
         return nativeCallTargetDefinitions.ToArray();
     }
 }

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- IBMMQDotnetClient 9.4.3 ships net8.0 only and 10.0.1 ships net10.0 only, so net462 is not added on Windows. -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="IBMMQDotnetClient" VersionOverride="$(LibraryVersion)" />
+  </ItemGroup>
+</Project>

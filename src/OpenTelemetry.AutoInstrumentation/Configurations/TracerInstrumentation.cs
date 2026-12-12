@@ -150,5 +150,15 @@ internal enum TracerInstrumentation
     /// <summary>
     /// SQLite instrumentation.
     /// </summary>
-    Sqlite = 25
+    Sqlite = 25,
+
+    /// <summary>
+    /// IBM MQ (XMS.NET) instrumentation.
+    /// </summary>
+    Xms = 26,
+
+    /// <summary>
+    /// IBM MQ (IBM MQ classes for .NET) instrumentation.
+    /// </summary>
+    Wmq = 27
 }
