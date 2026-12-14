@@ -7,7 +7,7 @@
 
 #define ASSEMBLY_REDIRECTION_NETFX \
     { 462, { \
-        { _W("Google.Protobuf"), {3, 36, 2, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
         { _W("Microsoft.Bcl.AsyncInterfaces"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration.Abstractions"), {11, 0, 0, 1} }, \
@@ -155,7 +155,7 @@
         { _W("System.Xml.XPath.XDocument"), {4, 1, 0, 0} }, \
     }}, \
     { 470, { \
-        { _W("Google.Protobuf"), {3, 36, 2, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
         { _W("Microsoft.Bcl.AsyncInterfaces"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration.Abstractions"), {11, 0, 0, 1} }, \
@@ -303,7 +303,7 @@
         { _W("System.Xml.XPath.XDocument"), {4, 1, 0, 0} }, \
     }}, \
     { 471, { \
-        { _W("Google.Protobuf"), {3, 36, 2, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
         { _W("Microsoft.Bcl.AsyncInterfaces"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration.Abstractions"), {11, 0, 0, 1} }, \
@@ -368,7 +368,7 @@
         { _W("System.Xml.XPath.XDocument"), {4, 1, 0, 0} }, \
     }}, \
     { 472, { \
-        { _W("Google.Protobuf"), {3, 36, 2, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
         { _W("Microsoft.Bcl.AsyncInterfaces"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration"), {11, 0, 0, 1} }, \
         { _W("Microsoft.Extensions.Configuration.Abstractions"), {11, 0, 0, 1} }, \

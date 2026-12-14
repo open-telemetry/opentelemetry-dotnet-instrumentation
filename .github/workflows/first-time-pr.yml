@@ -10,4 +10,4 @@ jobs:
   welcome:
     permissions:
       pull-requests: write # To post the welcome comment
-    uses: open-telemetry/shared-workflows/.github/workflows/first-time-pr.yml@38321f3f264e820a68c4d8dc4bb207638626bc54 # v0.27.0
+    uses: open-telemetry/shared-workflows/.github/workflows/first-time-pr.yml@510d5ed428bc56302cac0bf9ac0c61fb14174dbe # v0.29.0
