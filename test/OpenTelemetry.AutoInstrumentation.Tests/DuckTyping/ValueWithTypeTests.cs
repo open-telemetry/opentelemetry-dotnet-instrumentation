@@ -86,6 +86,38 @@ public class ValueWithTypeTests
         Assert.Same(replacement, target.ChildField);
     }
 
+    [Fact]
+    public void PropertySetterCanClearAndReplaceChainedProxy()
+    {
+        var target = new Target { Child = new Child() };
+        var proxy = target.DuckCast<IChainedProxy>();
+
+        proxy.Child = ValueWithType<IChildProxy>.Create(null, typeof(Child));
+
+        Assert.Null(target.Child);
+
+        var replacement = new Child { Name = "replacement" };
+        proxy.Child = ValueWithType<IChildProxy>.Create(replacement.DuckCast<IChildProxy>(), typeof(Child));
+
+        Assert.Same(replacement, target.Child);
+    }
+
+    [Fact]
+    public void FieldSetterCanClearAndReplaceChainedProxy()
+    {
+        var target = new Target { ChildField = new Child() };
+        var proxy = target.DuckCast<IChainedFieldProxy>();
+
+        proxy.ChildField = ValueWithType<IChildProxy>.Create(null, typeof(Child));
+
+        Assert.Null(target.ChildField);
+
+        var replacement = new Child { Name = "replacement" };
+        proxy.ChildField = ValueWithType<IChildProxy>.Create(replacement.DuckCast<IChildProxy>(), typeof(Child));
+
+        Assert.Same(replacement, target.ChildField);
+    }
+
     private sealed class Target
     {
 #pragma warning disable SA1401 // The field is the duck typing target.
