@@ -11,6 +11,8 @@ namespace TestApplication.Log4NetBridge;
 public class LoggerProviderPlugin : IPlugin, ILoggerProviderPlugin
 #pragma warning restore CA1515 // Consider making public types internal. Needed for AutoInstrumentation plugin loading.
 {
+    public static LoggerProvider? LoggerProvider { get; private set; }
+
     public void Initializing()
     {
     }
@@ -21,6 +23,7 @@ public class LoggerProviderPlugin : IPlugin, ILoggerProviderPlugin
 
     public void CaptureLoggerProvider(LoggerProvider loggerProvider)
     {
+        LoggerProvider = loggerProvider;
         Console.WriteLine($"{nameof(LoggerProviderPlugin)}.{nameof(CaptureLoggerProvider)}() invoked.");
     }
 }

@@ -171,20 +171,46 @@ public class Log4NetBridgeTests : TestHelper
 
 #endif
 
-    [Fact]
+    [Theory]
     [Trait("Category", "EndToEnd")]
-    public void CaptureLoggerProvider_IsCalledOnce_ForLog4NetBridgeProvider()
+    [MemberData(nameof(LibraryVersion.log4net), MemberType = typeof(LibraryVersion))]
+    public void CaptureLoggerProvider_IsCalledOnce_WithBridgeProviderThatPluginCanFlush(string packageVersion)
     {
+        using var collector = new MockLogsCollector(Output);
+        SetExporter(collector);
+        collector.Expect(logRecord => VerifyBody(logRecord, "Flushed by plugin."), "Expected record exported by ForceFlush.");
+
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_PLUGINS", "TestApplication.Log4NetBridge.LoggerProviderPlugin, TestApplication.Log4NetBridge, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
 
-        var (standardOutput, _, _) = RunTestApplication(new()
-        {
-            Arguments = "--api log4net"
-        });
+        // Prevent scheduled exports, so the record can only be exported by the plugin's ForceFlush.
+        SetEnvironmentVariable("OTEL_BLRP_SCHEDULE_DELAY", "3600000");
 
-        Assert.Single(Regex.Matches(standardOutput, Regex.Escape("LoggerProviderPlugin.CaptureLoggerProvider() invoked.")));
+        using var process = StartTestApplication(new()
+        {
+            PackageVersion = packageVersion,
+            Arguments = "--api log4net-flush"
+        });
+        using var helper = new ProcessHelper(process);
+        try
+        {
+            collector.AssertExpectations();
+        }
+        finally
+        {
+            // Killing the application skips the export on shutdown.
+            if (process != null && !process.HasExited)
+            {
+                process.Kill();
+                process.WaitForExit();
+            }
+
+            helper.Drain();
+            Output.WriteResult(helper);
+        }
+
+        Assert.Single(Regex.Matches(helper.StandardOutput, Regex.Escape("LoggerProviderPlugin.CaptureLoggerProvider() invoked.")));
     }
 
     [Theory]
