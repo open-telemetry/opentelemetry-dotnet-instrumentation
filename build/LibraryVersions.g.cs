@@ -143,7 +143,7 @@ public static partial class LibraryVersion
                 new("8.2.7"),
                 new("9.2.13", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("10.1.4", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("10.2.10", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("10.2.11", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {

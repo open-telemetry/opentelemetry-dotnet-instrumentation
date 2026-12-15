@@ -311,7 +311,7 @@ public static partial class LibraryVersion
                 "10.1.4",
 #endif
 #if NET11_0 || NET10_0
-                "10.2.10",
+                "10.2.11",
 #endif
 #endif
             ];
