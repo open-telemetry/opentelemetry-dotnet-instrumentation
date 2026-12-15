@@ -166,7 +166,7 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "8.3.0",
-                "8.5.12",
+                "8.5.13",
 #endif
             ];
             return theoryData;
