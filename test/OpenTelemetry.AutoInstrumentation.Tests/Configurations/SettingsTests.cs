@@ -491,6 +491,75 @@ public sealed class SettingsTests
         }
     }
 
+#if NET
+    [Theory]
+    [InlineData(AutoOtlpDefinitions.CertificateEnvVarName)]
+    [InlineData(AutoOtlpDefinitions.ClientCertificateEnvVarName)]
+    internal void OtlpSettings_CopyTo_KeepsHttpClientFactoryWhenCertificateIsConfigured(string certificateEnvVarName)
+    {
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            { AutoOtlpDefinitions.DefaultProtocolEnvVarName, "http/protobuf" },
+            { certificateEnvVarName, "/etc/otel/certificate.pem" }
+        });
+
+        var settings = Settings.FromDefaultSources<TracerSettings>(false).OtlpSettings;
+        var options = new OtlpExporterOptions();
+        Func<HttpClient> originalHttpClientFactory = static () => new HttpClient();
+        options.HttpClientFactory = originalHttpClientFactory;
+
+        Assert.NotNull(settings);
+        settings.CopyTo(options);
+
+        Assert.True(settings.HasTlsCertificateConfiguration);
+        Assert.Same(originalHttpClientFactory, options.HttpClientFactory);
+    }
+
+    [Theory]
+    [InlineData(AutoOtlpDefinitions.CertificateEnvVarName)]
+    [InlineData(AutoOtlpDefinitions.ClientCertificateEnvVarName)]
+    internal void OtlpSettings_CopyTo_KeepsHttpClientFactoryWhenCertificateIsConfiguredWithFileBasedConfiguration(string certificateEnvVarName)
+    {
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            { certificateEnvVarName, "/etc/otel/certificate.pem" }
+        });
+
+        var settings = new OtlpSettings(OtlpSignalType.Traces, new OtlpHttpExporterConfig());
+        var options = new OtlpExporterOptions();
+        Func<HttpClient> originalHttpClientFactory = static () => new HttpClient();
+        options.HttpClientFactory = originalHttpClientFactory;
+
+        settings.CopyTo(options);
+
+        Assert.True(settings.HasTlsCertificateConfiguration);
+        Assert.Same(originalHttpClientFactory, options.HttpClientFactory);
+    }
+
+    [Fact]
+    internal void OtlpSettings_CopyTo_OverridesHttpClientFactoryWhenOnlyClientKeyIsConfigured()
+    {
+        // The SDK ignores a client key without a client certificate, so it doesn't
+        // build its own HttpClient and the override still applies.
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            { AutoOtlpDefinitions.DefaultProtocolEnvVarName, "http/protobuf" },
+            { "OTEL_EXPORTER_OTLP_CLIENT_KEY", "/etc/otel/client.key" }
+        });
+
+        var settings = Settings.FromDefaultSources<TracerSettings>(false).OtlpSettings;
+        var options = new OtlpExporterOptions();
+        Func<HttpClient> originalHttpClientFactory = static () => new HttpClient();
+        options.HttpClientFactory = originalHttpClientFactory;
+
+        Assert.NotNull(settings);
+        settings.CopyTo(options);
+
+        Assert.False(settings.HasTlsCertificateConfiguration);
+        Assert.NotSame(originalHttpClientFactory, options.HttpClientFactory);
+    }
+#endif
+
     [Theory]
     [InlineData("gzip", OtlpExportCompression.GZip)]
     [InlineData("none", OtlpExportCompression.None)]

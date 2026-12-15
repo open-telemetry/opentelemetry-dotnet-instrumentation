@@ -29,6 +29,8 @@ internal class OtlpSettings
 
         priorityVar = OtlpSpecConfigDefinitions.GetEndpointEnvVar(signalType);
         Endpoint = configuration.GetUri(priorityVar);
+
+        HasTlsCertificateConfiguration = IsTlsCertificateConfigured();
     }
 
     public OtlpSettings(OtlpSignalType signalType, OtlpHttpExporterConfig configuration)
@@ -42,6 +44,8 @@ internal class OtlpSettings
         TimeoutMilliseconds = configuration.Timeout;
 
         Endpoint = GetOtlpHttpEndpoint(configuration.Endpoint, signalType);
+
+        HasTlsCertificateConfiguration = IsTlsCertificateConfigured();
     }
 
     public OtlpSettings(OtlpGrpcExporterConfig configuration)
@@ -85,6 +89,12 @@ internal class OtlpSettings
     /// </summary>
     public OtlpExportCompression? Compression { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether a CA certificate or client certificate
+    /// for the OTLP exporter is set through environment variables.
+    /// </summary>
+    public bool HasTlsCertificateConfiguration { get; private set; }
+
     public void CopyTo(OtlpExporterOptions options)
     {
         if (Protocol.HasValue)
@@ -113,12 +123,28 @@ internal class OtlpSettings
             options.Compression = Compression.Value;
         }
 
-        if (Protocol == OtlpExportProtocol.HttpProtobuf)
+        // When a certificate is configured, keep the SDK's own HttpClient: only it
+        // trusts the configured CA and presents the client certificate, and the SDK
+        // never uses the IHttpClientFactory fallback for it.
+        if (Protocol == OtlpExportProtocol.HttpProtobuf && !HasTlsCertificateConfiguration)
         {
             // Avoid the SDK's DI-backed IHttpClientFactory fallback, which can resolve
             // services after the application IServiceProvider has been disposed.
             options.HttpClientFactory = DefaultHttpClientFactory;
         }
+    }
+
+    private static bool IsTlsCertificateConfigured()
+    {
+#if NET
+        // The SDK reads these variables itself, and only on .NET. It builds its own
+        // HttpClient when a CA or client certificate is set; a client key alone is ignored.
+        // File-based configuration has no certificate settings, so it relies on these too.
+        return !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OtlpSpecConfigDefinitions.CertificateEnvVarName)) ||
+               !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OtlpSpecConfigDefinitions.ClientCertificateEnvVarName));
+#else
+        return false;
+#endif
     }
 
     private static Uri GetOtlpHttpEndpoint(string? endpoint, OtlpSignalType signalType)

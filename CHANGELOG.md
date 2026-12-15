@@ -67,6 +67,12 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   starting consumer activities with the name `receive`.
 - Prevent first-chance `ArgumentException` during `BasicGet` calls in
   `RabbitMQ.Client` 5.x and 6.x by starting activities with the name `receive`.
+- Honor `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
+  and `OTEL_EXPORTER_OTLP_CLIENT_KEY` for the `http/protobuf` OTLP exporter on
+  .NET, also with file-based configuration. Since `v1.16.0`, the exporter
+  ignored them and rejected collectors whose certificate a private CA issued.
+  The certificate files are now loaded, so a missing or invalid file stops the
+  agent from initializing, as it stops the OpenTelemetry SDK without the agent.
 
 ## [v1.20.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.20.0)
 
