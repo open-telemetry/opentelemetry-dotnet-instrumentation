@@ -10,6 +10,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Added
 
 - Added trace context propagation support for Npgsql 11.
+- Added `ILoggerProviderPlugin.CaptureLoggerProvider` for plugins.
+  See [plugins documentation](./docs/plugins.md) for details.
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
 - Added `meter_provider.exemplar_filter` to file-based configuration,
