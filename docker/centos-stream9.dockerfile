@@ -1,4 +1,4 @@
-FROM quay.io/centos/centos:stream9@sha256:712c1f756bf584e0cdb32c8455040904dee860b4b06167aa6c8bebabd34a7b39
+FROM quay.io/centos/centos:stream9@sha256:b33c02027732769fe042ef2c4b9ae7ba3f60bd9c04cc4bc0bae4ab99b25c9da9
 
 # Install dotnet sdk
 RUN dnf install -y \

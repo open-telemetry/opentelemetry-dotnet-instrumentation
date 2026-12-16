@@ -26,7 +26,7 @@ public static partial class LibraryVersion
             "TestApplication.Elasticsearch",
             [
                 new("8.15.10"),
-                new("9.6.0"),
+                new("9.6.1"),
             ]
         },
         {
@@ -84,7 +84,7 @@ public static partial class LibraryVersion
             "TestApplication.MassTransit",
             [
                 new("8.3.0"),
-                new("8.5.12"),
+                new("8.5.13"),
             ]
         },
         {
@@ -143,7 +143,7 @@ public static partial class LibraryVersion
                 new("8.2.7"),
                 new("9.2.13", supportedFrameworks: [ "net11.0", "net10.0" ]),
                 new("10.1.4", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("10.2.10", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("10.2.11", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
@@ -164,9 +164,9 @@ public static partial class LibraryVersion
             "TestApplication.Quartz",
             [
                 new("3.6.0"),
-                new("3.22.12"),
+                new("3.22.14"),
                 new("4.0.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("4.9.2", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("4.10.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
