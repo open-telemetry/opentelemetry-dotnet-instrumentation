@@ -188,10 +188,7 @@ internal static partial class DuckType
 
             il.WriteTypeConversion(proxyMemberReturnType, typeof(IDuckType));
 
-            // Call IDuckType.Instance property to get the actual value
-            il.EmitCall(OpCodes.Callvirt, DuckTypeInstancePropertyInfo.GetMethod!, null!);
-
-            currentValueType = typeof(object);
+            currentValueType = MethodIlHelper.AddIlToGetDuckTypeInstance(il);
         }
         else
         {
