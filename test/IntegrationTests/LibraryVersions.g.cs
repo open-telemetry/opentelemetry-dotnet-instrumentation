@@ -39,7 +39,7 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "8.15.10",
-                "9.6.1",
+                "9.6.2",
 #endif
             ];
             return theoryData;
