@@ -220,8 +220,8 @@ due to lack of stable semantic convention.
 \[15\]: Bytecode instrumentation is used only for context propagation
         configurable by `OTEL_DOTNET_EXPERIMENTAL_SQLCLIENT_ENABLE_TRACE_CONTEXT_PROPAGATION`.
 
-\[16\]: `StackExchange.Redis` versions ≥2.6.122 & < 4.0.0 are
-        supported on .NET and ≥2.6.122 & < 3.0.0 on .NET Framework.
+\[16\]: `StackExchange.Redis` versions ≥2.13.26 & <3.0.0 are supported on .NET
+        and .NET Framework. Versions ≥3.5.15 & <4.0.0 are supported on .NET only.
 
 ### Metrics instrumentations
 

@@ -191,12 +191,8 @@ public static partial class LibraryVersion
         {
             "TestApplication.StackExchangeRedis",
             [
-                new("2.6.122"),
-                new("2.13.23"),
-                new("3.0.25", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.1.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.3.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("2.13.26"),
+                new("3.5.15", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {

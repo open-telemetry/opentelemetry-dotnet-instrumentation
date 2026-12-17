@@ -40,7 +40,7 @@
         { _W("OpenTelemetry.Instrumentation.Process"), {1, 21, 0, 1603} }, \
         { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
         { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
-        { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
+        { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 22, 0, 1673} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
         { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
@@ -85,7 +85,7 @@
         { _W("OpenTelemetry.Instrumentation.Process"), {1, 21, 0, 1603} }, \
         { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
         { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
-        { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 21, 0, 1609} }, \
+        { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 22, 0, 1673} }, \
         { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
         { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \

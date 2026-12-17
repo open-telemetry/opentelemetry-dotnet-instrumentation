@@ -5,8 +5,10 @@
     <PackageVersion Include="System.Windows.Extensions" Version="4.7.0" />
   </ItemGroup>
   <ItemGroup Label="Versions from CommonExcludedAssets.props: Transient dependencies of OpenTelemetry.Instrumentation.StackExchangeRedis">
-    <PackageVersion Include="Pipelines.Sockets.Unofficial" Version="2.2.8" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.6.122" />
+    <PackageVersion Include="Pipelines.Sockets.Unofficial" Version="2.2.16" />
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.26" />
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.2" Condition=" '$(TargetFrameworkIdentifier)' == '.NETCoreApp' " />
+    <PackageVersion Include="System.IO.Hashing" Version="9.0.12" Condition=" '$(TargetFrameworkIdentifier)' == '.NETFramework' " />
     <PackageVersion Include="System.Threading.Channels" Version="5.0.0" />
   </ItemGroup>
   <!-- TODO: should be discussed or a ticket should be filed: bring additional assemblies previously not in the output -->

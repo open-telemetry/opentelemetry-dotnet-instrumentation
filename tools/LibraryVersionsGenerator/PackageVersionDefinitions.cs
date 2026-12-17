@@ -304,12 +304,14 @@ internal static class PackageVersionDefinitions
             TestApplicationName = "TestApplication.StackExchangeRedis",
             Versions =
             [
-                new("2.6.122"),
-                new("2.13.23"),
-                new("3.0.25", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]),
-                new("3.1.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
-                new("3.3.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
-                new("3.5.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature
+                // new("2.6.122"), - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                // new("2.13.23"), - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                new("2.13.26"),
+                // new("3.0.25", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                // new("3.1.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                // new("3.3.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                // new("3.5.0", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]), // first version with the new internal ConnectImplAsync signature - high vulnerability https://github.com/advisories/GHSA-xwcw-j975-4rq6
+                new("3.5.15", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"]),
                 new("*", supportedTargetFrameworks: ["net11.0", "net10.0"], supportedExecutionFrameworks: ["net11.0", "net10.0"])
             ]
         },
