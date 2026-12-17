@@ -62,7 +62,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 - Remove support for Zipkin exporter. Use OTLP exporter instead.
 - Support for `StackExchange.Redis` 2.x versions below `2.13.26` and 3.x versions
-  below `3.5.15` to mitigage [GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6).
+  below `3.5.15` to mitigate the vulnerability described in the
+  [Redis security advisory](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6).
 
 ### Fixed
 
