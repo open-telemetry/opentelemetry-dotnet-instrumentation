@@ -9,13 +9,21 @@ internal static class EnvironmentConfigurationSdkHelper
 {
     public static void UseEnvironmentVariables(SdkSettings settings)
     {
-        SetSdkTextMapPropagator(settings.Propagators);
+        SetSdkTextMapPropagator(settings);
     }
 
-    private static void SetSdkTextMapPropagator(IReadOnlyList<Propagator> settingsPropagators)
+    private static void SetSdkTextMapPropagator(SdkSettings settings)
     {
+        var settingsPropagators = settings.Propagators;
+
         if (settingsPropagators.Count == 0)
         {
+            if (settings.NonePropagatorSpecified)
+            {
+                // "none" means that no propagator is automatically configured
+                Sdk.SetDefaultTextMapPropagator(new CompositeTextMapPropagator([]));
+            }
+
             // use Sdk defaults
             return;
         }

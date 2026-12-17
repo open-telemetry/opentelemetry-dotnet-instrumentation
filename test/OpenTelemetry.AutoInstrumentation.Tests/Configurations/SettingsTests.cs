@@ -273,6 +273,9 @@ public sealed class SettingsTests
     [InlineData("tracecontext, ,b3multi", new[] { Propagator.W3CTraceContext, Propagator.B3Multi })]
     [InlineData("tracecontext, b3multi", new[] { Propagator.W3CTraceContext })]
     [InlineData("tracecontext,,,", new[] { Propagator.W3CTraceContext })]
+    [InlineData("none", new Propagator[0])]
+    [InlineData("baggage,none", new[] { Propagator.W3CBaggage })]
+    [InlineData("none,b3multi", new[] { Propagator.B3Multi })]
     internal void Propagators(string? propagators, Propagator[] expectedPropagators)
     {
         using var envScope = new EnvironmentScope(new Dictionary<string, string?>()
@@ -299,6 +302,21 @@ public sealed class SettingsTests
         });
 
         Assert.Throws<NotSupportedException>(() => Settings.FromDefaultSources<SdkSettings>(true));
+    }
+
+    [Theory]
+    [InlineData("none", new Propagator[0])]
+    [InlineData("baggage,none", new[] { Propagator.W3CBaggage })]
+    internal void Propagators_None_DoesNotThrowWhenFailFastEnabled(string propagators, Propagator[] expectedPropagators)
+    {
+        using var envScope = new EnvironmentScope(new Dictionary<string, string?>()
+        {
+            { ConfigurationKeys.Sdk.Propagators, propagators }
+        });
+
+        var settings = Settings.FromDefaultSources<SdkSettings>(true);
+
+        Assert.Equal(expectedPropagators, settings.Propagators);
     }
 
     [Theory]

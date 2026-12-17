@@ -18,9 +18,17 @@ internal class SdkSettings : Settings
     /// </summary>
     public IReadOnlyList<Propagator> Propagators { get; private set; } = [];
 
+    /// <summary>
+    /// Gets a value indicating whether the <c>none</c> value was specified for the propagators setting.
+    /// </summary>
+    public bool NonePropagatorSpecified { get; private set; }
+
     protected override void OnLoadEnvVar(Configuration configuration)
     {
-        Propagators = ParsePropagator(configuration);
+        var (propagators, nonePropagatorSpecified) = ParsePropagator(configuration);
+
+        Propagators = propagators;
+        NonePropagatorSpecified = nonePropagatorSpecified;
     }
 
     protected override void OnLoadFile(YamlConfiguration configuration)
@@ -28,15 +36,16 @@ internal class SdkSettings : Settings
         Propagators = configuration.Propagator?.GetEnabledPropagators() ?? [];
     }
 
-    private static List<Propagator> ParsePropagator(Configuration configuration)
+    private static (List<Propagator> Propagators, bool NonePropagatorSpecified) ParsePropagator(Configuration configuration)
     {
         var propagatorEnvVar = configuration.GetString(ConfigurationKeys.Sdk.Propagators);
         var propagators = new List<Propagator>();
         var seenPropagators = new HashSet<string>();
+        var nonePropagatorSpecified = false;
 
         if (string.IsNullOrEmpty(propagatorEnvVar))
         {
-            return propagators;
+            return (propagators, nonePropagatorSpecified);
         }
 
         var propagatorNames = propagatorEnvVar!.Split(Constants.ConfigurationValues.Separator);
@@ -72,6 +81,10 @@ internal class SdkSettings : Settings
                 case Constants.ConfigurationValues.Propagators.B3Single:
                     propagators.Add(Propagator.B3Single);
                     break;
+                case Constants.ConfigurationValues.None:
+                    // "none" does not add a propagator. It is ignored when other propagators are specified.
+                    nonePropagatorSpecified = true;
+                    break;
                 default:
                     var unsupportedMessage = $"Propagator '{propagatorName}' is not supported.";
                     Logger.Error(unsupportedMessage);
@@ -85,6 +98,6 @@ internal class SdkSettings : Settings
             }
         }
 
-        return propagators;
+        return (propagators, nonePropagatorSpecified);
     }
 }

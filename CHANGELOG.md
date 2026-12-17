@@ -62,6 +62,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Support the `none` value for `OTEL_PROPAGATORS`. It no longer logs an error
+  or fails the application when `OTEL_DOTNET_AUTO_FAIL_FAST_ENABLED` is `true`,
+  and it configures no propagator instead of keeping the SDK defaults.
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
