@@ -29,7 +29,25 @@ struct StackSnapshotCallbackContext
     bool                               endCohortRequested    = false;
     CaptureDeadline                    deadline              = (CaptureDeadline::max)();
 
-    HRESULT InvokeCallback() noexcept;
+    HRESULT InvokeCallback() noexcept
+    {
+        try
+        {
+            const auto result = callback(this);
+            if (result == S_FALSE)
+            {
+                cancellationRequested = true;
+            }
+            return result;
+        }
+        catch (...)
+        {
+            // A frame consumer can run under suspension or on a CLR callback.
+            // Use the normal cancellation path to unwind and discard the cohort.
+            cancellationRequested = true;
+            return S_FALSE;
+        }
+    }
 };
 
 inline HRESULT __stdcall StackSnapshotCallbackDefault(

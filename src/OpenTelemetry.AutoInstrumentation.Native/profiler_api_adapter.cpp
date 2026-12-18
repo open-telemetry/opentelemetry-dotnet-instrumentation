@@ -9,26 +9,6 @@
 namespace ProfilerStackCapture
 {
 
-HRESULT StackSnapshotCallbackContext::InvokeCallback() noexcept
-{
-    // Keep exception handling in one compiled boundary for both CLR callbacks
-    // and native frame consumers. A thrown exception cancels the capture.
-    try
-    {
-        const auto result = callback(this);
-        if (result == S_FALSE)
-        {
-            cancellationRequested = true;
-        }
-        return result;
-    }
-    catch (...)
-    {
-        cancellationRequested = true;
-        return S_FALSE;
-    }
-}
-
 // -- PIMPL implementation - all COM details hidden here -----------------------
 
 struct ProfilerApiAdapter::Impl
