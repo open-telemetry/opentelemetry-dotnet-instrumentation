@@ -9,12 +9,13 @@
 //
 // Each implementation owns its own per-thread story end-to-end; the
 // orchestrator sees four lifecycle/capture verbs:
-//   * SuspendRuntime / ResumeRuntime  (driven by RuntimeGuard)
+//   * SuspendRuntime / PrepareCohort / ResumeRuntime (driven by CohortGuard)
 //   * CaptureStack(managedTid, ctx)   (CLR or NetFx decides internally)
 //   * OnThreadXxx                     (lifecycle hooks, default no-op)
 //   * RequestShutdown / WaitForShutdown (terminal cancellation and join)
 
 #include <memory>
+#include <cstddef>
 #include <corhlpr.h>
 #include <corprof.h>
 
@@ -30,22 +31,64 @@ public:
 
     /// <summary>
     /// Bring the runtime to a state where one or more stacks can be walked.
-    /// ClrRuntimeCapture: profiler-API SuspendRuntime (seedless DSS is safe
-    ///   under runtime suspension; probes only run in the native-walk fallback).
-    /// NetFxRuntimeCapture: S_OK (suspension is per-thread, done in CaptureStack).
+    /// ClrRuntimeCapture: profiler-API SuspendRuntime for seedless DSS.
+    /// NetFxRuntimeCapture: reserves the probe worker for per-thread capture.
     /// </summary>
     virtual HRESULT SuspendRuntime() = 0;
 
+    virtual CaptureDeadline NewCohortDeadline() const noexcept
+    {
+        return (CaptureDeadline::max)();
+    }
+
+    // Runs after CohortGuard has armed the matching resume.
+    virtual HRESULT PrepareCohort(CaptureDeadline)
+    {
+        return S_OK;
+    }
+
     /// <summary>
     /// Reverse SuspendRuntime.  Must be safe to call only if SuspendRuntime
-    /// succeeded (RuntimeGuard enforces this).
+    /// succeeded (CohortGuard enforces this).
     /// </summary>
     virtual void ResumeRuntime() noexcept = 0;
 
     /// <summary>
-    /// Capture exactly one managed thread's stack.  Implementation handles
-    /// thread resolution, per-thread suspension, safety checks, and the
-    /// DSS (or future native-walk fallback) internally.
+    /// Check whether prior cleanup has settled before suspending anything.
+    /// </summary>
+    virtual bool CanStartCapture() const noexcept
+    {
+        return true;
+    }
+
+    // Wait outside capture locks for the runtime's worker to accept work.
+    virtual bool WaitForCaptureReady() noexcept
+    {
+        return true;
+    }
+
+    /// <summary>
+    /// True after an unconfirmed suspension release or abandoned handle.
+    /// Implementations must keep this state terminal for their lifetime.
+    /// </summary>
+    virtual bool IsTerminallyFaulted() const noexcept
+    {
+        return false;
+    }
+
+    /// <summary>
+    /// Capture exactly one managed thread's stack. Implementations return
+    /// S_OK when capture completes, S_FALSE when this target is skipped, or a
+    /// failed HRESULT for a target-local failure. The orchestrator continues
+    /// the cohort for all three outcomes unless clientData requests
+    /// cancellation; cancellation aborts the cohort and discards its partial
+    /// result. Unexpected C++ exceptions propagate to the orchestrator,
+    /// which also cancels and discards the cohort.
+    ///
+    /// Set endCohortRequested to keep completed stacks and stop admitting
+    /// members. The sampler releases its thread suspensions before cleanup.
+    /// With Pico loaded or a probe still in flight, the worker owns cleanup.
+    /// CLR worker cleanup waits for runtime resume. NetFx can clean up between requests.
     /// </summary>
     virtual HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) = 0;
 
@@ -53,7 +96,10 @@ public:
     /// Reports whether runtime-specific capture dependencies are ready for activation.
     /// Implementations without an auxiliary worker are ready by default.
     /// </summary>
-    virtual bool IsReady() noexcept { return true; }
+    virtual bool IsReady() noexcept
+    {
+        return true;
+    }
 
     // Lifecycle notifications routed from ICorProfilerCallback.
     // Default no-op; NetFxRuntimeCapture overrides for canary tracking.
@@ -69,9 +115,10 @@ public:
     virtual void RequestShutdown() noexcept = 0;
 
     /// <summary>
-    /// Waits for runtime-specific capture workers to finish after RequestShutdown.
+    /// Waits for workers that can still use CLR state after RequestShutdown.
+    /// Returns false if native thread handles must be retained past shutdown.
     /// </summary>
-    virtual void WaitForShutdown() noexcept = 0;
+    virtual bool WaitForShutdown() noexcept = 0;
 };
 
 } // namespace ProfilerStackCapture

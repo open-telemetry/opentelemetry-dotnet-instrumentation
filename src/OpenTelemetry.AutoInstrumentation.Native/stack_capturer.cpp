@@ -57,9 +57,16 @@ public:
 
     ~StackCaptureImpl() override = default;
 
-    HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, void* clientData) override
+    HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads,
+                          void*                               clientData,
+                          continuous_profiler::SamplingType   samplingType) override
     {
-        if (stopping_.load(std::memory_order_acquire))
+        if (runtime_->IsTerminallyFaulted())
+        {
+            terminalFaulted_.store(true, std::memory_order_release);
+            RequestShutdown();
+        }
+        if (stopping_.load(std::memory_order_acquire) || terminalFaulted_.load(std::memory_order_acquire))
         {
             return S_FALSE;
         }
@@ -75,60 +82,132 @@ public:
             return E_INVALIDARG;
         }
 
+        if (!runtime_->CanStartCapture())
+        {
+            return S_FALSE;
+        }
+
+        auto& nextThreadId = samplingType == continuous_profiler::SamplingType::SelectedThreads
+                                 ? nextSelectedThreadId_
+                                 : nextContinuousThreadId_;
+        auto  thread       = threads.find(nextThreadId);
+        if (thread == threads.end())
+        {
+            thread = threads.begin();
+        }
+        const auto first = thread;
+
+        HRESULT captureResult = E_FAIL;
         try
         {
-            // Phase 1: bring the runtime to a walkable state.
-            //   ClrRuntimeCapture  -> profiler-API SuspendRuntime
-            //   NetFxRuntimeCapture -> no-op (per-thread suspension done in CaptureStack)
-            RuntimeGuard runtimeGuard(runtime_.get());
-            if (!runtimeGuard.IsActive())
+            captureResult = [&]() -> HRESULT
             {
-                trace::Logger::Error("[StackCaptureImpl] Runtime suspension failed.");
-                return E_FAIL;
-            }
+                // Phase 1: bring the runtime to a walkable state.
+                //   ClrRuntimeCapture  -> profiler-API SuspendRuntime
+                //   NetFxRuntimeCapture -> reserve worker for per-thread capture
+                CohortGuard cohort(*runtime_);
+                if (!cohort.IsActive())
+                {
+                    trace::Logger::Error("[StackCaptureImpl] Runtime suspension failed.");
+                    return E_FAIL;
+                }
 
-            if (stopping_.load(std::memory_order_acquire))
-            {
-                return S_FALSE;
-            }
-
-            // Phase 2: per-thread capture, delegated wholesale to the runtime.
-            HRESULT captureResult = S_OK;
-            for (ThreadID managedThreadId : threads)
-            {
                 if (stopping_.load(std::memory_order_acquire))
                 {
                     return S_FALSE;
                 }
-
-                HRESULT frameHr = runtime_->CaptureStack(managedThreadId, callbackContext);
-
-                if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
+                callbackContext->deadline           = cohort.Deadline();
+                callbackContext->endCohortRequested = false;
+                if (const auto status = runtime_->PrepareCohort(cohort.Deadline()); FAILED(status))
                 {
-                    return S_FALSE;
+                    return status;
                 }
 
-                // S_FALSE (e.g. canary skip on NetFx) is not a failure.
-                if (FAILED(frameHr) && SUCCEEDED(captureResult))
+                // Phase 2: per-thread capture, delegated wholesale to the runtime.
+                HRESULT captureResult = S_OK;
+                do
                 {
-                    captureResult = frameHr;
-                }
-            }
+                    if (stopping_.load(std::memory_order_acquire))
+                    {
+                        return S_FALSE;
+                    }
+                    if (std::chrono::steady_clock::now() >= cohort.Deadline())
+                    {
+                        nextThreadId = *thread;
+                        break;
+                    }
 
-            return SUCCEEDED(captureResult) ? S_OK : captureResult;
+                    const auto current = thread;
+                    HRESULT    frameHr = runtime_->CaptureStack(*current, callbackContext);
+
+                    if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
+                    {
+                        return S_FALSE;
+                    }
+
+                    // S_FALSE skips this member. A failed HRESULT is retained
+                    // as the batch result, but does not discard completed
+                    // members; only cancellationRequested aborts the cohort.
+                    if (FAILED(frameHr) && SUCCEEDED(captureResult))
+                    {
+                        captureResult = frameHr;
+                    }
+                    if (++thread == threads.end())
+                    {
+                        thread = threads.begin();
+                    }
+                    if (callbackContext->endCohortRequested)
+                    {
+                        // Retry the deferred target with a fresh budget. If it
+                        // also ended a cohort on its own, give its successor a turn.
+                        nextThreadId = current == first ? *thread : *current;
+                        break;
+                    }
+                    if (runtime_->IsTerminallyFaulted())
+                        break;
+                } while (thread != first);
+
+                return SUCCEEDED(captureResult) ? S_OK : captureResult;
+            }();
         }
         catch (const std::exception& ex)
         {
-            trace::Logger::Error("[StackCaptureImpl] Exception during CaptureStacks: ", ex.what());
-            return E_FAIL;
+            callbackContext->cancellationRequested = true;
+            if (!runtime_->IsTerminallyFaulted())
+                trace::Logger::Error("[StackCaptureImpl] Exception during CaptureStacks: ", ex.what());
         }
+        catch (...)
+        {
+            callbackContext->cancellationRequested = true;
+            if (!runtime_->IsTerminallyFaulted())
+                trace::Logger::Error("[StackCaptureImpl] Unknown exception during CaptureStacks.");
+        }
+
+        if (runtime_->IsTerminallyFaulted())
+        {
+            terminalFaulted_.store(true, std::memory_order_release);
+            callbackContext->cancellationRequested = true;
+            // A pending probe may still be inside a foreign call. Tell the
+            // worker to exit when it returns, without joining it here.
+            RequestShutdown();
+            return S_FALSE;
+        }
+
+        return callbackContext->cancellationRequested || stopping_.load(std::memory_order_acquire) ? S_FALSE
+                                                                                                   : captureResult;
+    }
+
+    bool WaitForCaptureReady() noexcept override
+    {
+        return !stopping_.load(std::memory_order_acquire) && runtime_->WaitForCaptureReady();
     }
 
     bool IsReady() const noexcept override
     {
         try
         {
-            return runtime_ != nullptr && runtime_->IsReady();
+            return runtime_ != nullptr && !terminalFaulted_.load(std::memory_order_acquire) &&
+                   !runtime_->IsTerminallyFaulted() && runtime_->IsReady();
         }
         catch (...)
         {
@@ -144,9 +223,9 @@ public:
         }
     }
 
-    void WaitForShutdown() noexcept override
+    bool WaitForShutdown() noexcept override
     {
-        runtime_->WaitForShutdown();
+        return runtime_->WaitForShutdown();
     }
 
     HRESULT ResolveNativeSymbolName(UINT_PTR instructionPointer, trace::WSTRING& outName) override
@@ -188,6 +267,10 @@ private:
     std::unique_ptr<IProfilerApi>    profilerApi_;
     std::unique_ptr<IRuntimeCapture> runtime_;
     std::atomic_bool                 stopping_{false};
+    std::atomic_bool                 terminalFaulted_{false};
+    // The sampler owns a resume point for each kind of thread set.
+    ThreadID nextContinuousThreadId_ = 0;
+    ThreadID nextSelectedThreadId_   = 0;
 };
 
 // ============================================================================

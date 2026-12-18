@@ -14,7 +14,7 @@ namespace ProfilerStackCapture
 NetFxRuntimeCapture::NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxCaptureOptions& options)
     : profilerApi_(profilerApi)
     , options_(options)
-    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi, options.probeTimeout, options.probeTimeout))
+    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi, options.probeTimeout, options.threadOperations))
 #if defined(_M_AMD64)
     , nativeWalk_(std::make_unique<SafeNativeWalkService>(profilerApi))
 #endif
@@ -25,6 +25,39 @@ NetFxRuntimeCapture::NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxC
 bool NetFxRuntimeCapture::IsReady() noexcept
 {
     return stackWalkGuard_ != nullptr && stackWalkGuard_->WaitForInitialization();
+}
+
+NetFxRuntimeCapture::~NetFxRuntimeCapture()
+{
+    RequestShutdown();
+    WaitForShutdown();
+}
+
+bool NetFxRuntimeCapture::CanStartCapture() const noexcept
+{
+    return stackWalkGuard_ != nullptr && stackWalkGuard_->IsIdle();
+}
+
+HRESULT NetFxRuntimeCapture::SuspendRuntime()
+{
+    // NetFx leaves the runtime running, so the worker can close handles
+    // after both thread guards unwind and before the next request starts.
+    return stackWalkGuard_->BeginCohort(/*closeBetweenRequests=*/true) ? S_OK : E_FAIL;
+}
+
+void NetFxRuntimeCapture::ResumeRuntime() noexcept
+{
+    stackWalkGuard_->EndCohort();
+}
+
+bool NetFxRuntimeCapture::WaitForCaptureReady() noexcept
+{
+    return stackWalkGuard_ != nullptr && stackWalkGuard_->WaitForCaptureReady();
+}
+
+bool NetFxRuntimeCapture::IsTerminallyFaulted() const noexcept
+{
+    return stackWalkGuard_ != nullptr && stackWalkGuard_->HasFailed();
 }
 
 CanarySnapshot NetFxRuntimeCapture::SnapshotCanary() const
@@ -39,22 +72,37 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
     {
         return E_INVALIDARG;
     }
+    if (IsTerminallyFaulted())
+    {
+        clientData->cancellationRequested = true;
+        return E_ABORT;
+    }
 
     const CanarySnapshot canary = SnapshotCanary();
     if (!canary.IsValid())
     {
-        // Canary not ready - expected only during startup. In continuous
-        // profiling mode, failing the batch is acceptable; the next cycle
-        // will capture stacks once the canary is elected.
+        // Canary not ready - expected only during startup. Skip this target;
+        // the next target may observe the canary after it is elected.
         // TODO: permanently disable sampling if canary-not-ready persists
         // for more than 10 consecutive cycles.
         trace::Logger::Debug("[NetFxRuntimeCapture] No canary available; skipping. ManagedID=", managedThreadId);
-        return E_FAIL;
+        return S_FALSE;
     }
     if (canary.managedId == managedThreadId)
     {
         return S_FALSE; // never walk the canary itself
     }
+
+    const auto deadline  = clientData->deadline;
+    const auto expired   = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+    const auto endCohort = [&]() -> HRESULT
+    {
+        clientData->endCohortRequested = true;
+        return S_FALSE;
+    };
+    RequestGuard request(*stackWalkGuard_, /*includeCanary=*/true, deadline);
+    if (!request)
+        return endCohort();
 
     DWORD   osThreadId = 0;
     HRESULT hr         = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
@@ -64,90 +112,67 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
                              ", HRESULT=", trace::HResultStr(hr));
         return FAILED(hr) ? hr : E_FAIL;
     }
+    if (expired())
+        return endCohort();
 
-    // Caller-site contract:
-    //   Both ThreadGuards (target + canary) live inside try. On probe
-    //   failure, throw ProbeResult; stack unwinding destroys both guards
-    //   (resumes both threads) BEFORE the catch block executes. The catch
-    //   block is then safe to allocate/log - no thread is suspended.
-    try
-    {
-        ThreadGuard target(osThreadId);
-        if (!target.IsAcquired())
-            throw StackWalkGuard::ProbeResult::Failed;
+    HANDLE targetHandle = nullptr;
+    HANDLE canaryHandle = nullptr;
+    if (const auto status = request.Open(osThreadId, targetHandle); status != S_OK)
+        return status;
+    if (expired())
+        return endCohort();
+    if (const auto status = request.Open(canary.osId, canaryHandle, true); status != S_OK)
+        return status;
+    if (expired())
+        return endCohort();
 
-        ThreadGuard canaryGuard(canary.osId);
-        if (!canaryGuard.IsAcquired())
-            throw StackWalkGuard::ProbeResult::Failed;
+    ThreadSuspensionGuard target(targetHandle, options_.threadOperations, request.SuspensionState());
+    if (!target)
+        return target.Status();
+    if (expired())
+        return endCohort();
+    ThreadSuspensionGuard canaryGuard(canaryHandle, options_.threadOperations, request.SuspensionState());
+    if (!canaryGuard)
+        return canaryGuard.Status();
+
+    using ProbeResult = StackWalkGuard::ProbeResult;
+    CONTEXT ctx{};
+    if (!stackWalkGuard_->PostThreadPreparation(request.BorrowHandles(), ctx, deadline))
+        return endCohort();
+    const auto prepared = stackWalkGuard_->AwaitProbeResult(deadline);
+    if (prepared == ProbeResult::ThreadExited)
+        return S_FALSE;
+    if (prepared != ProbeResult::Success)
+        return endCohort();
 
 #if defined(_M_AMD64)
-        // ----------------------------------------------------------------
-        // x64 path: RTL frame-0 probe drives classification (managed vs
-        // native). Probe IS the seed-discovery step:
-        //   - Managed verdict -> ctx is unchanged and is the DSS seed.
-        //   - Native verdict  -> frame0 holds composed frame-0; ctx has
-        //                        been unwound to frame-1 by the probe.
-        // Canary DSS probe runs AFTER the RTL probe so an RTL hazard
-        // short-circuits without spending a canary round. Canary probe is
-        // still mandatory before any DoStackSnapshot call - NetFx has no
-        // runtime-suspension shield.
-        // ----------------------------------------------------------------
-
-        CONTEXT ctx{};
-        ctx.ContextFlags = CONTEXT_FULL;
-        if (!target.GetContext(ctx))
-            throw StackWalkGuard::ProbeResult::Failed;
-
-        // RTL frame-0 probe.
-        continuous_profiler::CapturedFrame frame0{};
-        if (!stackWalkGuard_->ScheduleRtlFrame0Probe(&ctx, &frame0))
-            throw StackWalkGuard::ProbeResult::Failed;
-
-        if (auto result = stackWalkGuard_->AwaitRtlFrame0ProbeResult(); result != StackWalkGuard::ProbeResult::Success)
-            throw result;
-
-        // Canary DSS probe. Certifies process-wide DSS health before any
-        // DoStackSnapshot call downstream.
-        if (!stackWalkGuard_->ScheduleDssProbe(canary.managedId))
-            throw StackWalkGuard::ProbeResult::Failed;
-
-        if (auto result = stackWalkGuard_->AwaitProbeResult(); result != StackWalkGuard::ProbeResult::Success)
-            throw result;
-
-        return nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
-#else
-        // ----------------------------------------------------------------
-        // x86 path: no RTL machinery. Canary DSS probe followed by
-        // seedless DSS is the only safe option.
-        // ----------------------------------------------------------------
-        if (!stackWalkGuard_->ScheduleDssProbe(canary.managedId))
-            throw StackWalkGuard::ProbeResult::Failed;
-
-        if (auto result = stackWalkGuard_->AwaitProbeResult(); result != StackWalkGuard::ProbeResult::Success)
-            throw result;
-
-        return profilerApi_->DoStackSnapshotUnseeded(managedThreadId, clientData);
+    continuous_profiler::CapturedFrame frame0{};
+    if (!stackWalkGuard_->PostRtlFrame0Probe(ctx, frame0, deadline) ||
+        stackWalkGuard_->AwaitProbeResult(deadline) != ProbeResult::Success)
+        return endCohort();
 #endif
-    }
-    catch (StackWalkGuard::ProbeResult result)
-    {
-        // Both ThreadGuards destroyed by stack unwinding - target and
-        // canary resumed. Safe to allocate and log.
-        trace::Logger::Debug("[NetFxRuntimeCapture] Probe abandoned. ManagedID=", managedThreadId,
-                             ", OsID=", osThreadId, ", CanaryOsID=", canary.osId,
-                             ", Reason=", StackWalkGuard::ProbeResultName(result));
-        return E_FAIL;
-    }
+
+    // Certify DSS on the canary before walking the target.
+    if (!stackWalkGuard_->PostDssProbe(canary.managedId, deadline) ||
+        stackWalkGuard_->AwaitProbeResult(deadline) != ProbeResult::Success)
+        return endCohort();
+
+#if defined(_M_AMD64)
+    return nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
+#else
+    return profilerApi_->DoStackSnapshotUnseeded(managedThreadId, clientData);
+#endif
 }
 
 void NetFxRuntimeCapture::RequestShutdown() noexcept
 {
-    stackWalkGuard_->RequestShutdown();
+    if (stackWalkGuard_ != nullptr)
+        stackWalkGuard_->RequestShutdown();
 }
 
-void NetFxRuntimeCapture::WaitForShutdown() noexcept
+bool NetFxRuntimeCapture::WaitForShutdown() noexcept
 {
-    stackWalkGuard_->WaitForShutdown();
+    return StackWalkGuard::WaitForShutdown(stackWalkGuard_);
 }
 
 // ---------------------------------------------------------------------------

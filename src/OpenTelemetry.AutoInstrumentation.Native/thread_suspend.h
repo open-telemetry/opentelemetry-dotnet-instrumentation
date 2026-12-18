@@ -9,6 +9,7 @@
 
 #if defined(_WIN32)
 
+#include <cstdint>
 #include <windows.h>
 
 namespace ProfilerStackCapture
@@ -25,30 +26,55 @@ inline bool IsValidThreadHandle(HANDLE h) noexcept
     return h != nullptr && h != INVALID_HANDLE_VALUE;
 }
 
+struct ThreadOperations
+{
+    decltype(&::OpenThread)          open            = ::OpenThread;
+    decltype(&::GetLastError)        getLastError    = ::GetLastError;
+    decltype(&::CloseHandle)         close           = ::CloseHandle;
+    decltype(&::SuspendThread)       suspend         = ::SuspendThread;
+    decltype(&::ResumeThread)        resume          = ::ResumeThread;
+    decltype(&::GetThreadContext)    getContext      = ::GetThreadContext;
+    decltype(&::WaitForSingleObject) wait            = ::WaitForSingleObject;
+    decltype(&::GetModuleHandleW)    getModuleHandle = ::GetModuleHandleW;
+};
 
-/// @brief RAII guard for Win32 SuspendThread / ResumeThread.
-/// Opens the thread handle, suspends on construction, resumes on destruction.
-/// Move-only to prevent double-resume.
-class ScopedThreadSuspend
+struct ThreadCaptureHandles
+{
+    HANDLE target = nullptr;
+    HANDLE canary = nullptr;
+};
+
+struct ThreadSuspensionState
+{
+    bool resumeConfirmed = true;
+};
+
+// Borrows a capture handle and owns exactly one increment of its suspend count.
+// The worker confirms suspension. Scope exit attempts one matching resume.
+class ThreadSuspensionGuard
 {
 public:
-    explicit ScopedThreadSuspend(DWORD nativeThreadId);
-    ~ScopedThreadSuspend();
-    ScopedThreadSuspend(const ScopedThreadSuspend&)            = delete;
-    ScopedThreadSuspend& operator=(const ScopedThreadSuspend&) = delete;
-    ScopedThreadSuspend(ScopedThreadSuspend&&) noexcept;
-    ScopedThreadSuspend& operator=(ScopedThreadSuspend&&) noexcept;
+    ThreadSuspensionGuard(HANDLE thread, const ThreadOperations& operations, ThreadSuspensionState& state) noexcept;
+    ~ThreadSuspensionGuard() noexcept;
+    ThreadSuspensionGuard(const ThreadSuspensionGuard&)            = delete;
+    ThreadSuspensionGuard& operator=(const ThreadSuspensionGuard&) = delete;
 
-    bool IsSuspended() const noexcept;
-
-    // Captures CONTEXT of the suspended thread. Returns false if not suspended
-    // or if GetThreadContext fails. Safe to call only while guard is live.
-    bool GetContext(CONTEXT& ctx) const noexcept;
+    explicit operator bool() const noexcept
+    {
+        return status_ == S_OK;
+    }
+    // S_OK when the suspend request was accepted, S_FALSE for an exited thread, or E_FAIL.
+    HRESULT Status() const noexcept
+    {
+        return status_;
+    }
 
 private:
-
-    HANDLE threadHandle_ = nullptr;
-    bool   suspended_    = false;
+    HANDLE                  thread_;
+    const ThreadOperations& operations_;
+    ThreadSuspensionState&  state_;
+    HRESULT                 status_               = E_FAIL;
+    bool                    ownsSuspendIncrement_ = false;
 };
 
 } // namespace ProfilerStackCapture

@@ -1107,7 +1107,8 @@ static HRESULT __stdcall HandleStackFrame(_In_ FunctionID         func_id,
 bool CaptureFunctionIdentifiersForThreads(ContinuousProfiler*                 prof,
                                           ICorProfilerInfo7*                  info7,
                                           const std::unordered_set<ThreadID>& selectedThreads,
-                                          ThreadStacksBuffer&                 threadStacksBuffer)
+                                          ThreadStacksBuffer&                 threadStacksBuffer,
+                                          SamplingType                        samplingType)
 {
     const auto shutdownToken = prof->GetShutdownToken();
     prof->helper.ClearFunctionIdentifierCache();
@@ -1150,7 +1151,7 @@ bool CaptureFunctionIdentifiersForThreads(ContinuousProfiler*                 pr
             return shutdownToken.IsCancellationRequested() ? S_FALSE : S_OK;
         };
 
-        continuous_profiler::StackCaptureRequest request{frameProcessor};
+        continuous_profiler::StackCaptureRequest request{frameProcessor, samplingType};
         const auto                               captureResult = stackWalker->CaptureStacks(selectedThreads, &request);
         if (captureResult == S_FALSE || shutdownToken.IsCancellationRequested())
         {
@@ -1427,8 +1428,8 @@ void CaptureSamples(ContinuousProfiler*                prof,
         }
         else
         {
-            if (!CaptureFunctionIdentifiersForThreads(prof, info7, selective_sampling_thread_buffer,
-                                                      threadStacksBuffer))
+            if (!CaptureFunctionIdentifiersForThreads(prof, info7, selective_sampling_thread_buffer, threadStacksBuffer,
+                                                      SamplingType::SelectedThreads))
             {
                 return;
             }
@@ -1485,10 +1486,10 @@ static bool ShouldTrackIterations(const ThreadSamplingConfiguration& configurati
     return configuration.BothEnabled();
 }
 
-static void SamplingThreadMainCore(ContinuousProfiler*    prof,
-                                   ShutdownToken          shutdownToken,
-                                   std::promise<HRESULT>& initializationResult,
-                                   bool&                  initializationResultPublished)
+void ContinuousProfiler::SamplingThreadMainCore(ContinuousProfiler*    prof,
+                                                ShutdownToken          shutdownToken,
+                                                std::promise<HRESULT>& initializationResult,
+                                                bool&                  initializationResultPublished)
 {
     ICorProfilerInfo7* info7 = prof->info7;
 
@@ -1521,6 +1522,15 @@ static void SamplingThreadMainCore(ContinuousProfiler*    prof,
 
     while (!shutdownToken.IsCancellationRequested())
     {
+        // CaptureSamples has unwound all suspension guards and released its
+        // locks. Park here before scheduling another cohort or enumerating targets.
+        if (auto* walker = prof->GetStackWalker(); walker != nullptr && !walker->WaitForCaptureReady())
+        {
+            if (!shutdownToken.IsCancellationRequested())
+                prof->MarkThreadSamplingWorkerFailed();
+            return;
+        }
+
         const auto previousConfigurationVersion = configuration.version;
         if (!prof->WaitForNextThreadSamplingCycle(configuration))
         {
@@ -1823,9 +1833,18 @@ void ContinuousProfiler::Shutdown()
 
     if (thread_sampling_thread_ != nullptr && thread_sampling_thread_->joinable())
     {
+#if defined(_WIN32)
+        // Wait for the sampler to exit without calling the CloseHandle hook
+        // in std::thread::join. Defer that handle cleanup until the probe drains.
+        if (::WaitForSingleObject(thread_sampling_thread_->native_handle(), INFINITE) != WAIT_OBJECT_0)
+        {
+            thread_sampling_thread_->join();
+        }
+#else
         thread_sampling_thread_->join();
         thread_sampling_thread_.reset();
         trace::Logger::Info("ContinuousProfiler sampling thread stopped.");
+#endif
     }
 
     // The sampling worker has now released thread_span_context_lock, so an admitted SetNativeContext callback can no
@@ -1833,12 +1852,29 @@ void ContinuousProfiler::Shutdown()
     // profiler shutdown callback to return; this is the lifetime fence for the borrowed ICorProfilerInfo pointer.
     continuous_profiler::WaitForShutdownAdmissions();
 
-    if (stackWalker_ != nullptr)
+    // Drain workers that can still enter CLR before releasing profiler state.
+    const bool canCloseSamplerHandle = stackWalker_ == nullptr || stackWalker_->WaitForShutdown();
+
+#if defined(_WIN32)
+    if (thread_sampling_thread_ != nullptr)
     {
-        // Phase 2b: join dependents before dependencies. The periodic worker has released the walker, so its guard
-        // worker can now be joined. Shutdown returns only after no owned thread can make another profiler API call.
-        stackWalker_->WaitForShutdown();
+        if (!canCloseSamplerHandle && thread_sampling_thread_->joinable())
+        {
+            // Closing the finished sampler's handle could still enter a
+            // blocked hook. Retain the handle until process exit.
+            (void)thread_sampling_thread_.release();
+        }
+        else
+        {
+            if (thread_sampling_thread_->joinable())
+                thread_sampling_thread_->join();
+            thread_sampling_thread_.reset();
+            trace::Logger::Info("ContinuousProfiler sampling thread stopped.");
+        }
     }
+#else
+    (void)canCloseSamplerHandle;
+#endif
 
     {
         std::lock_guard<std::mutex> lock(thread_sampling_configuration_mutex_);
