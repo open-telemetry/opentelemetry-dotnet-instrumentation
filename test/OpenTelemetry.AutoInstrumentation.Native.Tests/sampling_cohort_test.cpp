@@ -108,11 +108,13 @@ public:
     size_t                       captures = 0;
     std::unordered_set<ThreadID> lastThreads;
     std::function<void()>        onCapture;
+    SamplingType                 lastSamplingType = SamplingType::Continuous;
 
     HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, StackCaptureRequest* request) override
     {
         captures++;
-        lastThreads = threads;
+        lastThreads      = threads;
+        lastSamplingType = request->samplingType;
         if (onCapture)
         {
             onCapture();
@@ -306,6 +308,7 @@ TEST_F(SamplingCohortDeathTest, SharedCapturePublishesCpuCohortAndOnlyTheSelecte
                         EXPECT_EQ(400u, cpuInterval_);
                         EXPECT_EQ(1u, walker_.captures);
                         EXPECT_EQ((std::unordered_set<ThreadID>{1, 2}), walker_.lastThreads);
+                        EXPECT_EQ(SamplingType::Continuous, walker_.lastSamplingType);
                         size_t cpuTimestamp       = 5;
                         size_t selectiveTimestamp = 10;
                         EXPECT_EQ(ReadInteger(cpu, cpuTimestamp, 8), ReadInteger(selective, selectiveTimestamp, 8));
@@ -322,6 +325,7 @@ TEST_F(SamplingCohortDeathTest, CpuBackpressureStillCapturesAndPublishesSelected
                         Capture();
                         EXPECT_EQ((std::vector<uint64_t>{kSpanId}), ReadSpanIds(Read(false), false));
                         EXPECT_EQ((std::unordered_set<ThreadID>{1}), walker_.lastThreads);
+                        EXPECT_EQ(SamplingType::SelectedThreads, walker_.lastSamplingType);
                         EXPECT_EQ(1u, walker_.captures);
                         EXPECT_EQ(0u, info_.enumerations);
                         EXPECT_EQ((std::vector<unsigned char>{0xEE}), Read(true));

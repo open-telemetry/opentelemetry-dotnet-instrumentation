@@ -366,12 +366,6 @@ private:
     std::default_random_engine            rand;
 };
 
-enum class SamplingType : int32_t
-{
-    Continuous      = 1,
-    SelectedThreads = 2
-};
-
 struct ThreadSamplingConfiguration
 {
     unsigned int cpuSamplingIntervalMilliseconds       = 0;
@@ -533,11 +527,12 @@ void CaptureSamples(ContinuousProfiler*                profiler,
                     ThreadStacksBuffer&                threadStacksBuffer,
                     const ThreadSamplingConfiguration& configuration);
 
-// Captures one complete set of thread stacks for the current sampling cohort.
+// Captures the thread stacks admitted to the current sampling cohort.
 bool CaptureFunctionIdentifiersForThreads(ContinuousProfiler*                 profiler,
                                           ICorProfilerInfo7*                  info7,
                                           const std::unordered_set<ThreadID>& selectedThreads,
-                                          ThreadStacksBuffer&                 threadStacksBuffer);
+                                          ThreadStacksBuffer&                 threadStacksBuffer,
+                                          SamplingType samplingType = SamplingType::Continuous);
 
 bool CaptureAllocationStack(ContinuousProfiler*              profiler,
                             const ShutdownToken&             shutdownToken,

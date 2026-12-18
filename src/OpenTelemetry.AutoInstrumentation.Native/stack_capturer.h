@@ -10,6 +10,7 @@
 #include <corprof.h>
 
 #include "stack_capture_types.h"
+#include "stack_walker.h"
 #include "profiler_api.h"
 #include "logger.h"
 
@@ -36,13 +37,17 @@ public:
     /// </summary>
     /// <param name="threads">Set of managed thread IDs to capture</param>
     /// <param name="clientData">Callback context passed to DoStackSnapshotUnseeded</param>
+    /// <param name="samplingType">Identifies which sampling stream to resume after a partial cohort</param>
     /// <returns>S_OK on success, error HRESULT otherwise</returns>
     ///
     /// THREAD SAFETY CONTRACT:
     /// - Caller MUST NOT hold locks that sampled threads might acquire
     /// - Implementation handles ALL suspension/resume logic
     /// - Exception safety: MUST guarantee resume even on errors
-    virtual HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, void* clientData) = 0;
+    virtual HRESULT CaptureStacks(
+        const std::unordered_set<ThreadID>& threads,
+        void*                              clientData,
+        continuous_profiler::SamplingType  samplingType = continuous_profiler::SamplingType::Continuous) = 0;
 
     virtual bool WaitForCaptureReady() noexcept = 0;
 

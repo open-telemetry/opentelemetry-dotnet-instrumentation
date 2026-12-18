@@ -6,6 +6,7 @@
 
 #include <corhlpr.h>
 #include <corprof.h>
+#include <cstdint>
 #include <functional>
 #include <unordered_set>
 #include "string_utils.h"
@@ -18,11 +19,18 @@ struct CapturedFrame;
 /// @brief Callback invoked per frame during stack capture.
 using FrameCallback = std::function<HRESULT(CapturedFrame* frame)>;
 
+enum class SamplingType : int32_t
+{
+    Continuous      = 1,
+    SelectedThreads = 2
+};
+
 /// @brief Context passed to IStackWalker::CaptureStacks.
 /// Replaces the void* parameter with a typed contract.
 struct StackCaptureRequest
 {
     FrameCallback onFrame;
+    SamplingType  samplingType = SamplingType::Continuous;
 };
 
 /// @brief Minimal interface consumed by ContinuousProfiler.

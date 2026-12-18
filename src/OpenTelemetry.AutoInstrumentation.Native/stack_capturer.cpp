@@ -57,7 +57,9 @@ public:
 
     ~StackCaptureImpl() override = default;
 
-    HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, void* clientData) override
+    HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads,
+                          void*                               clientData,
+                          continuous_profiler::SamplingType   samplingType) override
     {
         if (runtime_->IsTerminallyFaulted())
         {
@@ -84,6 +86,16 @@ public:
         {
             return S_FALSE;
         }
+
+        auto& nextThreadId = samplingType == continuous_profiler::SamplingType::SelectedThreads
+                                 ? nextSelectedThreadId_
+                                 : nextContinuousThreadId_;
+        auto  thread       = threads.find(nextThreadId);
+        if (thread == threads.end())
+        {
+            thread = threads.begin();
+        }
+        const auto first = thread;
 
         HRESULT captureResult = E_FAIL;
         try
@@ -113,16 +125,20 @@ public:
 
                 // Phase 2: per-thread capture, delegated wholesale to the runtime.
                 HRESULT captureResult = S_OK;
-                for (ThreadID managedThreadId : threads)
+                do
                 {
                     if (stopping_.load(std::memory_order_acquire))
                     {
                         return S_FALSE;
                     }
                     if (std::chrono::steady_clock::now() >= cohort.Deadline())
+                    {
+                        nextThreadId = *thread;
                         break;
+                    }
 
-                    HRESULT frameHr = runtime_->CaptureStack(managedThreadId, callbackContext);
+                    const auto current = thread;
+                    HRESULT    frameHr = runtime_->CaptureStack(*current, callbackContext);
 
                     if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
                     {
@@ -136,9 +152,20 @@ public:
                     {
                         captureResult = frameHr;
                     }
-                    if (callbackContext->endCohortRequested || runtime_->IsTerminallyFaulted())
+                    if (++thread == threads.end())
+                    {
+                        thread = threads.begin();
+                    }
+                    if (callbackContext->endCohortRequested)
+                    {
+                        // Retry the deferred target with a fresh budget. If it
+                        // also ended a cohort on its own, give its successor a turn.
+                        nextThreadId = current == first ? *thread : *current;
                         break;
-                }
+                    }
+                    if (runtime_->IsTerminallyFaulted())
+                        break;
+                } while (thread != first);
 
                 return SUCCEEDED(captureResult) ? S_OK : captureResult;
             }();
@@ -241,6 +268,9 @@ private:
     std::unique_ptr<IRuntimeCapture> runtime_;
     std::atomic_bool                 stopping_{false};
     std::atomic_bool                 terminalFaulted_{false};
+    // The sampler owns a resume point for each kind of thread set.
+    ThreadID nextContinuousThreadId_ = 0;
+    ThreadID nextSelectedThreadId_   = 0;
 };
 
 // ============================================================================

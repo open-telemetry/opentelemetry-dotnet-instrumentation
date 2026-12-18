@@ -43,7 +43,7 @@ public:
         { return request->onFrame(&ctx->frame); };
 
         ProfilerStackCapture::StackSnapshotCallbackContext context{bridgeCallback};
-        return capturer_->CaptureStacks(threads, &context);
+        return capturer_->CaptureStacks(threads, &context, request->samplingType);
     }
 
     bool WaitForCaptureReady() noexcept override

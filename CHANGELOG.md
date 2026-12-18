@@ -57,7 +57,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Confirm thread suspension on a worker during Windows stack capture. Defer
   handle cleanup to the worker when Pico is loaded or a probe still uses the
   handles. On Windows x64 with Pico loaded, a CloseHandle probe timeout ends
-  the capture cohort and preserves completed stacks.
+  the capture cohort and preserves completed stacks. Resume thread admission
+  across cohorts so bounded cleanup does not repeatedly omit later threads.
 - Preserve the capture-time interval in selective sampling batch headers when
   the interval changes before export. CPU exporters must accept format version
   `2`. Selective exporters must update their parsers and read selected samples

@@ -491,6 +491,10 @@ public:
         if (context == nullptr && runtimeSuspended_)
         {
             RecordEvent(HandleEvent::SeedlessDss);
+            if (threadId == seedlessSuccessId)
+            {
+                return callback(1, 1, 0, 0, nullptr, clientData);
+            }
             if (seedlessSuccesses > 0)
             {
                 --seedlessSuccesses;
@@ -502,6 +506,10 @@ public:
         if (throwOnCapture)
         {
             throw std::runtime_error("Test capture exception");
+        }
+        if (onTargetCapture)
+        {
+            onTargetCapture(threadId);
         }
         return captureResult;
     }
@@ -537,40 +545,42 @@ public:
         return resumeRuntimeResult;
     }
 
-    static constexpr DWORD   CanaryId = 100;
-    std::vector<HandleEvent> events;
-    int                      closeCalls                 = 0;
-    int                      closeWhileThreadSuspended  = 0;
-    int                      closesOnCaller             = 0;
-    int                      seedlessSuccesses          = 0;
-    CloseHandleFence*        fenceOnRuntimeSuspend      = nullptr;
-    CloseHandleFence*        fenceOnRuntimeResume       = nullptr;
-    CloseHandleFence*        fenceOnTargetSuspend       = nullptr;
-    CloseHandleFence*        fenceOnCanarySuspend       = nullptr;
-    CloseHandleFence*        fenceOnAnyProbe            = nullptr;
-    CloseHandleFence*        fenceOnActualClose         = nullptr;
-    CloseHandleFence*        fenceOnCanaryClose         = nullptr;
-    CloseHandleFence*        fenceOnContext             = nullptr;
-    DWORD                    contextFenceId             = 0;
-    BOOL                     actualCloseResult          = TRUE;
-    BOOL                     probeCloseResult           = TRUE;
-    DWORD                    exitedBeforeSuspendId      = 0;
-    DWORD                    exitOnSuspendId            = 0;
-    DWORD                    exitOnContextId            = 0;
-    size_t                   failCloseProbeNumber       = 0;
-    DWORD                    openFailureId              = 0;
-    DWORD                    openFailureError           = ERROR_ACCESS_DENIED;
-    DWORD                    contextFailureId           = 0;
-    bool                     failProbeOpen              = false;
-    bool                     fenceParked                = false;
-    bool                     throwOnCapture             = false;
-    HRESULT                  captureResult              = S_OK;
-    HRESULT                  resumeRuntimeResult        = S_OK;
-    DWORD                    targetResumeResult         = 1;
-    DWORD                    canaryResumeResult         = 1;
-    DWORD                    targetSuspendPreviousCount = 0;
-    DWORD                    canarySuspendPreviousCount = 0;
-    bool                     picoLoaded                 = true;
+    static constexpr DWORD        CanaryId = 100;
+    std::vector<HandleEvent>      events;
+    int                           closeCalls                = 0;
+    int                           closeWhileThreadSuspended = 0;
+    int                           closesOnCaller            = 0;
+    int                           seedlessSuccesses         = 0;
+    ThreadID                      seedlessSuccessId         = 0;
+    std::function<void(ThreadID)> onTargetCapture;
+    CloseHandleFence*             fenceOnRuntimeSuspend      = nullptr;
+    CloseHandleFence*             fenceOnRuntimeResume       = nullptr;
+    CloseHandleFence*             fenceOnTargetSuspend       = nullptr;
+    CloseHandleFence*             fenceOnCanarySuspend       = nullptr;
+    CloseHandleFence*             fenceOnAnyProbe            = nullptr;
+    CloseHandleFence*             fenceOnActualClose         = nullptr;
+    CloseHandleFence*             fenceOnCanaryClose         = nullptr;
+    CloseHandleFence*             fenceOnContext             = nullptr;
+    DWORD                         contextFenceId             = 0;
+    BOOL                          actualCloseResult          = TRUE;
+    BOOL                          probeCloseResult           = TRUE;
+    DWORD                         exitedBeforeSuspendId      = 0;
+    DWORD                         exitOnSuspendId            = 0;
+    DWORD                         exitOnContextId            = 0;
+    size_t                        failCloseProbeNumber       = 0;
+    DWORD                         openFailureId              = 0;
+    DWORD                         openFailureError           = ERROR_ACCESS_DENIED;
+    DWORD                         contextFailureId           = 0;
+    bool                          failProbeOpen              = false;
+    bool                          fenceParked                = false;
+    bool                          throwOnCapture             = false;
+    HRESULT                       captureResult              = S_OK;
+    HRESULT                       resumeRuntimeResult        = S_OK;
+    DWORD                         targetResumeResult         = 1;
+    DWORD                         canaryResumeResult         = 1;
+    DWORD                         targetSuspendPreviousCount = 0;
+    DWORD                         canarySuspendPreviousCount = 0;
+    bool                          picoLoaded                 = true;
 #if defined(_M_AMD64)
     HANDLE realCloseMutex = nullptr;
 #endif
@@ -1645,6 +1655,56 @@ TEST(StackCaptureHandleOrderTest, ClrFinishesBothFallbacksBeforeWorkerCloseCanBl
     EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTarget));
     ASSERT_TRUE(capturer->WaitForCaptureReady());
     EXPECT_EQ(2, observed->closeCalls);
+    EXPECT_EQ(0, observed->closesOnCaller);
+}
+
+TEST(StackCaptureHandleOrderTest, ClrContinuesPastFullCleanupQueueForBothSamplingStreams)
+{
+    const std::unordered_set<ThreadID> threads{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    const std::vector<ThreadID>        order(threads.begin(), threads.end());
+    const std::vector<ThreadID>        firstEight(order.begin(), order.begin() + 8);
+    std::vector<ThreadID>              captured;
+    captured.reserve(threads.size());
+
+    auto  api                   = std::make_unique<CloseHandleTestApi>();
+    auto* observed              = api.get();
+    observed->seedlessSuccessId = order.back();
+    observed->onTargetCapture   = [&](ThreadID thread) { captured.push_back(thread); };
+    auto capturer               = MakeClrCapturer(std::move(api), 1s);
+    ASSERT_TRUE(capturer->IsReady());
+
+    const auto capture = [&](SamplingType samplingType)
+    {
+        captured.clear();
+        StackSnapshotCallbackContext context{};
+        context.callback = [&](StackSnapshotCallbackContext* sample)
+        {
+            captured.push_back(sample->frame.threadId);
+            return S_OK;
+        };
+        EXPECT_EQ(S_OK, capturer->CaptureStacks(threads, &context, samplingType));
+        EXPECT_TRUE(context.endCohortRequested);
+        EXPECT_FALSE(context.cancellationRequested);
+        EXPECT_TRUE(capturer->WaitForCaptureReady());
+    };
+
+    capture(SamplingType::Continuous);
+    EXPECT_EQ(firstEight, captured);
+    EXPECT_EQ(8, observed->closeCalls);
+    capture(SamplingType::SelectedThreads);
+    EXPECT_EQ(firstEight, captured);
+    EXPECT_EQ(16, observed->closeCalls);
+
+    capture(SamplingType::Continuous);
+    ASSERT_GE(captured.size(), 2u);
+    EXPECT_EQ(order[8], captured[0]);
+    EXPECT_EQ(order[9], captured[1]);
+    EXPECT_EQ(24, observed->closeCalls);
+    capture(SamplingType::SelectedThreads);
+    ASSERT_GE(captured.size(), 2u);
+    EXPECT_EQ(order[8], captured[0]);
+    EXPECT_EQ(order[9], captured[1]);
+    EXPECT_EQ(32, observed->closeCalls);
     EXPECT_EQ(0, observed->closesOnCaller);
 }
 

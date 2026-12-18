@@ -1107,7 +1107,8 @@ static HRESULT __stdcall HandleStackFrame(_In_ FunctionID         func_id,
 bool CaptureFunctionIdentifiersForThreads(ContinuousProfiler*                 prof,
                                           ICorProfilerInfo7*                  info7,
                                           const std::unordered_set<ThreadID>& selectedThreads,
-                                          ThreadStacksBuffer&                 threadStacksBuffer)
+                                          ThreadStacksBuffer&                 threadStacksBuffer,
+                                          SamplingType                        samplingType)
 {
     const auto shutdownToken = prof->GetShutdownToken();
     prof->helper.ClearFunctionIdentifierCache();
@@ -1150,7 +1151,7 @@ bool CaptureFunctionIdentifiersForThreads(ContinuousProfiler*                 pr
             return shutdownToken.IsCancellationRequested() ? S_FALSE : S_OK;
         };
 
-        continuous_profiler::StackCaptureRequest request{frameProcessor};
+        continuous_profiler::StackCaptureRequest request{frameProcessor, samplingType};
         const auto                               captureResult = stackWalker->CaptureStacks(selectedThreads, &request);
         if (captureResult == S_FALSE || shutdownToken.IsCancellationRequested())
         {
@@ -1427,8 +1428,8 @@ void CaptureSamples(ContinuousProfiler*                prof,
         }
         else
         {
-            if (!CaptureFunctionIdentifiersForThreads(prof, info7, selective_sampling_thread_buffer,
-                                                      threadStacksBuffer))
+            if (!CaptureFunctionIdentifiersForThreads(prof, info7, selective_sampling_thread_buffer, threadStacksBuffer,
+                                                      SamplingType::SelectedThreads))
             {
                 return;
             }
