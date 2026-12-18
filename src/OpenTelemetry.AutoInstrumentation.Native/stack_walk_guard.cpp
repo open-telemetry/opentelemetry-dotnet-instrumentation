@@ -121,10 +121,11 @@ bool StackWalkGuard::WaitForShutdown(std::unique_ptr<StackWalkGuard>& guard, DWO
         ::WaitForSingleObject(guard->worker_->native_handle(), closeHandleTimeoutMs) == WAIT_TIMEOUT)
     {
         std::lock_guard<std::mutex> lock(guard->mutex_);
-        const auto                  stage     = guard->GetStage();
-        const bool                  canUseClr = stage == ProbeStage::None || stage == ProbeStage::CanaryDss
+        const auto                  stage = guard->GetStage();
+        // On x64, RTL lookup can call a CLR-owned dynamic function table callback.
+        const bool canUseClr = stage == ProbeStage::None || stage == ProbeStage::CanaryDss
 #if defined(_M_AMD64)
-                               || stage == ProbeStage::ClrIpMap
+                               || stage == ProbeStage::RtlLookup || stage == ProbeStage::ClrIpMap
 #endif
             ;
         if (guard->state_ == State::Stopping && !canUseClr)

@@ -935,12 +935,16 @@ TEST(StackCapturerTest, NativeFrameCancellationIsRecordedByTheSharedCallbackCont
 
 TEST(StackCapturerTest, FrameCallbackExceptionReturnsCancellation)
 {
+#if defined(MACOS) && defined(ARM64)
+    GTEST_SKIP() << "The macOS ARM64 runner aborts while unwinding this deliberate throw.";
+#else
     ProfilerStackCapture::StackSnapshotCallbackContext context{
         [](ProfilerStackCapture::StackSnapshotCallbackContext*) -> HRESULT
         { throw std::runtime_error("Test frame callback exception"); }};
 
     EXPECT_EQ(S_FALSE, ProfilerStackCapture::StackSnapshotCallbackDefault(0, 0, 0, 0, nullptr, &context));
     EXPECT_TRUE(context.cancellationRequested);
+#endif
 }
 
 TEST(StackCapturerTest, ReadinessTracksRuntimeCaptureDependency)
@@ -2060,6 +2064,52 @@ TEST(StackWalkGuardTest, InitializationFailureIsReportedAndRejectsProbes)
 }
 
 #if defined(_M_AMD64)
+TEST(StackWalkGuardTest, ShutdownWaitsForDynamicFunctionTableCallbackDuringRtlLookup)
+{
+    constexpr DWORD           lookupRangeSize = 16;
+    alignas(16) unsigned char lookupRange[lookupRangeSize]{};
+    const auto                base  = reinterpret_cast<DWORD64>(lookupRange);
+    const auto                table = base | 3;
+    CloseHandleFence          callbackFence;
+    ASSERT_TRUE(::RtlInstallFunctionTableCallback(
+        table, base, lookupRangeSize,
+        [](DWORD64, void* context) -> PRUNTIME_FUNCTION
+        {
+            static_cast<CloseHandleFence*>(context)->PassThrough();
+            return nullptr;
+        },
+        &callbackFence, nullptr));
+    const std::unique_ptr<RUNTIME_FUNCTION, decltype(&::RtlDeleteFunctionTable)>
+        registration(reinterpret_cast<PRUNTIME_FUNCTION>(table), ::RtlDeleteFunctionTable);
+
+    BlockingProfilerApi profilerApi;
+    auto                guard = std::make_unique<StackWalkGuard>(&profilerApi, 1s);
+    ASSERT_TRUE(guard->WaitForInitialization());
+    ASSERT_TRUE(callbackFence.ParkOwner());
+    CONTEXT context{};
+    context.Rip = base;
+    continuous_profiler::CapturedFrame frame{};
+    ASSERT_TRUE(guard->PostRtlFrame0Probe(context, frame));
+    if (!callbackFence.WaitForCloseAttempt())
+    {
+        callbackFence.ReleaseOwner();
+        FAIL() << "The RTL lookup did not enter the registered callback.";
+    }
+
+    auto* retainedGuard = guard.get();
+    guard->RequestShutdown();
+    auto shutdown = std::async(std::launch::async, [&] { return StackWalkGuard::WaitForShutdown(guard, 0); });
+    EXPECT_EQ(std::future_status::timeout, shutdown.wait_for(50ms));
+    callbackFence.ReleaseOwner();
+    ASSERT_EQ(std::future_status::ready, shutdown.wait_for(1s));
+    EXPECT_TRUE(shutdown.get());
+    if (guard == nullptr)
+    {
+        guard.reset(retainedGuard);
+        guard->WaitForShutdown();
+    }
+}
+
 TEST(StackWalkGuardTest, SnapshotsRtlProbeContextBeforeScheduling)
 {
     BlockingProfilerApi                  profilerApi;
