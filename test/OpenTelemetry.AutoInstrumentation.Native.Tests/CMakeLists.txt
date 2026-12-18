@@ -48,14 +48,3 @@ target_link_libraries(OpenTelemetry.AutoInstrumentation.Native.Tests PRIVATE
     OpenTelemetry.AutoInstrumentation.Native.static
     GTest::gtest_main
 )
-
-if (ISMACOS AND ISARM64)
-    # Use DWARF unwind tables for the macOS ARM64 test executable, including
-    # frames in the linked profiler library.
-    target_compile_options(OpenTelemetry.AutoInstrumentation.Native.static PRIVATE -femit-dwarf-unwind=always)
-    target_compile_options(OpenTelemetry.AutoInstrumentation.Native.Tests PRIVATE -femit-dwarf-unwind=always)
-    target_link_options(OpenTelemetry.AutoInstrumentation.Native.Tests PRIVATE
-        LINKER:-no_compact_unwind
-        LINKER:-keep_dwarf_unwind
-    )
-endif()
