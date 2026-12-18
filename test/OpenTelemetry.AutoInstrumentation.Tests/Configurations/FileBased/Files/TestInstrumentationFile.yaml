@@ -35,6 +35,7 @@ instrumentation/development:
       wcfclient:
       wcfcore:
       wcfservice:
+      xms:
     metrics:
       additional_sources:
         - "Some.Additional.Source1"
