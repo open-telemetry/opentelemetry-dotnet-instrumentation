@@ -14,7 +14,7 @@ public class AdoNetSqlDialectTests
     [Theory]
     [InlineData("Devart.Data.Oracle.OracleCommand", true, "oracle.db", (int)SqlProcessor.SqlDialect.Oracle)]
     [InlineData("Devart.Data.MySql.MySqlCommand", true, "mysql", (int)SqlProcessor.SqlDialect.MySql)]
-    [InlineData("Devart.Data.PostgreSql.PgSqlCommand", true, "postgresql", (int)SqlProcessor.SqlDialect.Default)]
+    [InlineData("Devart.Data.PostgreSql.PgSqlCommand", true, "postgresql", (int)SqlProcessor.SqlDialect.PostgreSql)]
     [InlineData("Microsoft.Data.SqlClient.SqlCommand", false, "microsoft.sql_server", (int)SqlProcessor.SqlDialect.SqlServer)]
     [InlineData("MySqlConnector.MySqlCommand", false, "mysql", (int)SqlProcessor.SqlDialect.MySql)]
     [InlineData("MySql.Data.MySqlClient.MySqlCommand", false, "mysql", (int)SqlProcessor.SqlDialect.MySql)]
@@ -67,6 +67,10 @@ public class AdoNetSqlDialectTests
     [InlineData("Devart.Data.Oracle.OracleCommand", "SELECT q'[topsecret]' FROM dual", "SELECT ? FROM dual")]
     [InlineData("Microsoft.Data.Sqlite.SqliteCommand", "SELECT ['Tis], 'topsecret'", "SELECT ['Tis], ?")]
     [InlineData("Devart.Data.PostgreSql.PgSqlCommand", "SELECT E'topsecret'", "SELECT ?")]
+    [InlineData(
+        "Devart.Data.PostgreSql.PgSqlCommand",
+        "SELECT score ` 'topsecret', score ` 'other-value' FROM scores",
+        "SELECT score ` ?, score ` ? FROM scores")]
     [InlineData(
         "Devart.Data.PostgreSql.PgSqlCommand",
         "SELECT * FROM t WHERE a IN ('x', b$$tag$) AND d = '$tag$) secret-name'",

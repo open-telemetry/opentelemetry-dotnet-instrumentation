@@ -33,22 +33,22 @@
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
-        { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \
-        { _W("OpenTelemetry.Instrumentation.GrpcNetClient"), {1, 21, 0, 1599} }, \
-        { _W("OpenTelemetry.Instrumentation.Http"), {1, 21, 0, 1601} }, \
-        { _W("OpenTelemetry.Instrumentation.Process"), {1, 21, 0, 1603} }, \
-        { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
-        { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
+        { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 22, 0, 1681} }, \
+        { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 22, 0, 1679} }, \
+        { _W("OpenTelemetry.Instrumentation.GrpcNetClient"), {1, 22, 0, 1687} }, \
+        { _W("OpenTelemetry.Instrumentation.Http"), {1, 22, 0, 1691} }, \
+        { _W("OpenTelemetry.Instrumentation.Process"), {1, 22, 0, 1699} }, \
+        { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 22, 0, 1703} }, \
+        { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 22, 0, 1698} }, \
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 22, 0, 1673} }, \
-        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
+        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 22, 0, 1705} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
-        { _W("OpenTelemetry.Resources.Container"), {1, 21, 0, 1618} }, \
-        { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
-        { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
-        { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \
-        { _W("OpenTelemetry.Resources.ProcessRuntime"), {1, 21, 0, 1622} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 22, 0, 1707} }, \
+        { _W("OpenTelemetry.Resources.Container"), {1, 22, 0, 1706} }, \
+        { _W("OpenTelemetry.Resources.Host"), {1, 22, 0, 1695} }, \
+        { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 22, 0, 1709} }, \
+        { _W("OpenTelemetry.Resources.Process"), {1, 22, 0, 1694} }, \
+        { _W("OpenTelemetry.Resources.ProcessRuntime"), {1, 22, 0, 1692} }, \
         { _W("OpenTelemetry.Shims.OpenTracing"), {1, 0, 0, 0} }, \
         { _W("OpenTracing"), {0, 12, 1, 0} }, \
         { _W("System.Diagnostics.DiagnosticSource"), {11, 0, 0, 0} }, \
@@ -78,22 +78,22 @@
         { _W("OpenTelemetry.Exporter.OpenTelemetryProtocol"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Exporter.Prometheus.HttpListener"), {1, 0, 0, 0} }, \
         { _W("OpenTelemetry.Extensions.Propagators"), {1, 0, 0, 0} }, \
-        { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 21, 0, 1593} }, \
-        { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 21, 0, 1633} }, \
-        { _W("OpenTelemetry.Instrumentation.GrpcNetClient"), {1, 21, 0, 1599} }, \
-        { _W("OpenTelemetry.Instrumentation.Http"), {1, 21, 0, 1601} }, \
-        { _W("OpenTelemetry.Instrumentation.Process"), {1, 21, 0, 1603} }, \
-        { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 21, 0, 1602} }, \
-        { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 21, 0, 1610} }, \
+        { _W("OpenTelemetry.Instrumentation.AspNetCore"), {1, 22, 0, 1681} }, \
+        { _W("OpenTelemetry.Instrumentation.EntityFrameworkCore"), {1, 22, 0, 1679} }, \
+        { _W("OpenTelemetry.Instrumentation.GrpcNetClient"), {1, 22, 0, 1687} }, \
+        { _W("OpenTelemetry.Instrumentation.Http"), {1, 22, 0, 1691} }, \
+        { _W("OpenTelemetry.Instrumentation.Process"), {1, 22, 0, 1699} }, \
+        { _W("OpenTelemetry.Instrumentation.Quartz"), {1, 22, 0, 1703} }, \
+        { _W("OpenTelemetry.Instrumentation.SqlClient"), {1, 22, 0, 1698} }, \
         { _W("OpenTelemetry.Instrumentation.StackExchangeRedis"), {1, 22, 0, 1673} }, \
-        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 21, 0, 1648} }, \
+        { _W("OpenTelemetry.Instrumentation.Wcf"), {1, 22, 0, 1705} }, \
         { _W("OpenTelemetry.OpAmp.Client"), {0, 11, 0, 1612} }, \
-        { _W("OpenTelemetry.Resources.Azure"), {1, 21, 0, 1666} }, \
-        { _W("OpenTelemetry.Resources.Container"), {1, 21, 0, 1618} }, \
-        { _W("OpenTelemetry.Resources.Host"), {1, 21, 0, 1620} }, \
-        { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 21, 0, 1624} }, \
-        { _W("OpenTelemetry.Resources.Process"), {1, 21, 0, 1621} }, \
-        { _W("OpenTelemetry.Resources.ProcessRuntime"), {1, 21, 0, 1622} }, \
+        { _W("OpenTelemetry.Resources.Azure"), {1, 22, 0, 1707} }, \
+        { _W("OpenTelemetry.Resources.Container"), {1, 22, 0, 1706} }, \
+        { _W("OpenTelemetry.Resources.Host"), {1, 22, 0, 1695} }, \
+        { _W("OpenTelemetry.Resources.OperatingSystem"), {1, 22, 0, 1709} }, \
+        { _W("OpenTelemetry.Resources.Process"), {1, 22, 0, 1694} }, \
+        { _W("OpenTelemetry.Resources.ProcessRuntime"), {1, 22, 0, 1692} }, \
         { _W("OpenTelemetry.Shims.OpenTracing"), {1, 0, 0, 0} }, \
         { _W("OpenTracing"), {0, 12, 1, 0} }, \
         { _W("System.Private.ServiceModel"), {4, 7, 0, 0} }, \
