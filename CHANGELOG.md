@@ -28,6 +28,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   - `Google.Protobuf` updated from `3.36.2` to `3.37.0`,
   - `OpenTelemetry.Exporter.Prometheus.HttpListener`
     from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Instrumentation.StackExchangeRedis`
+    from `1.21.0-beta.1` to `1.22.0-beta.1`,
   - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`,
   - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.21.0-beta.2`,
   - `OpenTelemetry.Shims.OpenTracing` from `1.21.0-beta.1` to `1.22.0-beta.1`.
@@ -59,6 +61,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Removed
 
 - Remove support for Zipkin exporter. Use OTLP exporter instead.
+- Support for `StackExchange.Redis` 2.x versions below `2.13.26` and 3.x versions
+  below `3.5.15` to mitigate the vulnerability described in the
+  [Redis security advisory](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6).
 
 ### Fixed
 
