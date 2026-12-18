@@ -36,7 +36,8 @@ following way:
 - `LoggerName` is set as an `InstrumentationScope.Name`
 - `Properties`, apart from builtin properties prefixed with `log4net:`, are
   added as attributes
-- `Exception` is used to populate the following properties: `exception.type`,`exception.message`,`exception.stacktrace`
+- `Exception` is used to populate the following properties: `exception.type`,`exception.message`,`exception.stacktrace`.
+  A log4net property with one of these names takes precedence
 - `Level.Value` is mapped to `SeverityNumber` as outlined in the next section
 
 ### `log4net` level severity mapping
