@@ -17,7 +17,7 @@ internal static class AdoNetDbSystemMapper
         {
             "Devart.Data.Oracle.OracleCommand" => (true, "oracle.db", SqlProcessor.SqlDialect.Oracle),
             "Devart.Data.MySql.MySqlCommand" => (true, "mysql", SqlProcessor.SqlDialect.MySql),
-            "Devart.Data.PostgreSql.PgSqlCommand" => (true, "postgresql", SqlProcessor.SqlDialect.Default),
+            "Devart.Data.PostgreSql.PgSqlCommand" => (true, "postgresql", SqlProcessor.SqlDialect.PostgreSql),
             "Microsoft.Data.SqlClient.SqlCommand" => (false, "microsoft.sql_server", SqlProcessor.SqlDialect.SqlServer),
             "Microsoft.Data.Sqlite.SqliteCommand" => (IsInstrumentationEnabled(TracerInstrumentation.Sqlite), "sqlite", SqlProcessor.SqlDialect.Sqlite),
             "MySqlConnector.MySqlCommand" => (false, "mysql", SqlProcessor.SqlDialect.MySql),

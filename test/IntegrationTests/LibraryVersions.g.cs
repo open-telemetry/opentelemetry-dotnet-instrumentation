@@ -231,7 +231,7 @@ public static partial class LibraryVersion
                 "3.7.0",
 #endif
 #if NET11_0 || NET10_0 || NET462
-                "3.14.1",
+                "3.14.2",
 #endif
 #endif
             ];
@@ -426,19 +426,9 @@ public static partial class LibraryVersion
 #if DEFAULT_TEST_PACKAGE_VERSIONS
                 string.Empty,
 #else
-                "2.6.122",
-                "2.13.23",
+                "2.13.26",
 #if NET11_0 || NET10_0
-                "3.0.25",
-#endif
-#if NET11_0 || NET10_0
-                "3.1.0",
-#endif
-#if NET11_0 || NET10_0
-                "3.3.0",
-#endif
-#if NET11_0 || NET10_0
-                "3.5.0",
+                "3.5.15",
 #endif
 #endif
             ];

@@ -57,6 +57,8 @@ OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.IConfigureMetricsOptions<T
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.IConfigureMetricsOptions<TOptions>.ConfigureMetricsOptions(TOptions options) -> void
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.IConfigureTracesOptions<TOptions>
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.IConfigureTracesOptions<TOptions>.ConfigureTracesOptions(TOptions options) -> void
+OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.ILoggerProviderPlugin
+OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.ILoggerProviderPlugin.CaptureLoggerProvider(OpenTelemetry.Logs.LoggerProvider! loggerProvider) -> void
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.ITelemetryPlugin
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.ITelemetryPlugin.AfterConfigureMeterProvider(OpenTelemetry.Metrics.MeterProviderBuilder! builder) -> OpenTelemetry.Metrics.MeterProviderBuilder!
 OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry.ITelemetryPlugin.AfterConfigureTracerProvider(OpenTelemetry.Trace.TracerProviderBuilder! builder) -> OpenTelemetry.Trace.TracerProviderBuilder!

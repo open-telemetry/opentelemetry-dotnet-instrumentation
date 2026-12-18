@@ -111,7 +111,7 @@ public static partial class LibraryVersion
                 new("3.0.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
                 new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
                 new("3.7.0", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
-                new("3.14.1", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
+                new("3.14.2", supportedFrameworks: [ "net11.0", "net10.0", "net472" ]),
             ]
         },
         {
@@ -191,12 +191,8 @@ public static partial class LibraryVersion
         {
             "TestApplication.StackExchangeRedis",
             [
-                new("2.6.122"),
-                new("2.13.23"),
-                new("3.0.25", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.1.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.3.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
-                new("3.5.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("2.13.26"),
+                new("3.5.15", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {
