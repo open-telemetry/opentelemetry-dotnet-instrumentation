@@ -50,6 +50,8 @@
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <!-- Microsoft.Bcl.Cryptography is a transitive package from Microsoft.Data.SqlClient. Needs update to fix https://github.com/advisories/GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'" />
     <PackageReference Include="Microsoft.Build" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Newtonsoft.Json" />

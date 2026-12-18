@@ -118,6 +118,48 @@ for these builder-returning and resource-returning hooks.
 `TracerProviderInitialized` and `MeterProviderInitialized` are called on every
 configured plugin implementing `ITelemetryPlugin`.
 
+Implement `ILoggerProviderPlugin` to access the logger providers.
+
+```csharp
+using OpenTelemetry.AutoInstrumentation.PluginApi;
+using OpenTelemetry.AutoInstrumentation.PluginApi.Telemetry;
+using OpenTelemetry.Logs;
+
+public class MyLoggerProviderPlugin : IPlugin, ILoggerProviderPlugin
+{
+    public void Initializing()
+    {
+    }
+
+    public void Initialized()
+    {
+    }
+
+    public void CaptureLoggerProvider(LoggerProvider loggerProvider)
+    {
+        // Store the provider and use it later, for example to call ForceFlush.
+    }
+}
+```
+
+`CaptureLoggerProvider` is called on every configured plugin implementing
+`ILoggerProviderPlugin`, once for each logger provider built by automatic
+instrumentation:
+
+* the provider shared by the log bridges, built when a bridge is first used;
+* on .NET, one for each `ILoggingBuilder` configured by automatic
+  instrumentation, built when the application's service provider first needs
+  it.
+
+Both can happen after `IPlugin.Initialized`, on any thread. For
+`ILoggingBuilder`, the callback runs while the provider is still being built:
+it has no processors yet, so calling `ForceFlush` or configuring it in the
+callback has no effect. Store the provider and use it later. If the build
+fails, the provider is disposed. The callback must return promptly and must
+not resolve services. A provider can be disposed by the application while the
+plugin still holds it. Exceptions thrown by `CaptureLoggerProvider` are
+logged and do not stop other plugins from being called.
+
 ## Signal options customization
 
 Implement the generic options interfaces for each supported options type that
@@ -446,8 +488,8 @@ sampling remains disabled until a runtime configuration enables that feature.
 
 | Options type                                                                              | NuGet package                                     | NuGet version |
 |-------------------------------------------------------------------------------------------|---------------------------------------------------|---------------|
-| OpenTelemetry.Exporter.ConsoleExporterOptions                                             | OpenTelemetry.Exporter.Console                    | 1.21.0        |
-| OpenTelemetry.Exporter.OtlpExporterOptions                                                | OpenTelemetry.Exporter.OpenTelemetryProtocol      | 1.21.0        |
+| OpenTelemetry.Exporter.ConsoleExporterOptions                                             | OpenTelemetry.Exporter.Console                    | 1.22.0        |
+| OpenTelemetry.Exporter.OtlpExporterOptions                                                | OpenTelemetry.Exporter.OpenTelemetryProtocol      | 1.22.0        |
 | OpenTelemetry.Instrumentation.AspNet.AspNetTraceInstrumentationOptions                    | OpenTelemetry.Instrumentation.AspNet              | 1.21.0        |
 | OpenTelemetry.Instrumentation.AspNetCore.AspNetCoreTraceInstrumentationOptions            | OpenTelemetry.Instrumentation.AspNetCore          | 1.21.0        |
 | OpenTelemetry.Instrumentation.EntityFrameworkCore.EntityFrameworkInstrumentationOptions   | OpenTelemetry.Instrumentation.EntityFrameworkCore | 1.21.0-beta.2 |
@@ -462,19 +504,19 @@ sampling remains disabled until a runtime configuration enables that feature.
 
 | Options type                                                             | NuGet package                                  | NuGet version |
 |--------------------------------------------------------------------------|------------------------------------------------|---------------|
-| OpenTelemetry.Metrics.MetricReaderOptions                                | OpenTelemetry                                  | 1.21.0        |
-| OpenTelemetry.Exporter.ConsoleExporterOptions                            | OpenTelemetry.Exporter.Console                 | 1.21.0        |
-| OpenTelemetry.Exporter.PrometheusExporterOptions                         | OpenTelemetry.Exporter.Prometheus.HttpListener | 1.21.0-beta.1 |
-| OpenTelemetry.Exporter.OtlpExporterOptions                               | OpenTelemetry.Exporter.OpenTelemetryProtocol   | 1.21.0        |
+| OpenTelemetry.Metrics.MetricReaderOptions                                | OpenTelemetry                                  | 1.22.0        |
+| OpenTelemetry.Exporter.ConsoleExporterOptions                            | OpenTelemetry.Exporter.Console                 | 1.22.0        |
+| OpenTelemetry.Exporter.PrometheusExporterOptions                         | OpenTelemetry.Exporter.Prometheus.HttpListener | 1.22.0-beta.1 |
+| OpenTelemetry.Exporter.OtlpExporterOptions                               | OpenTelemetry.Exporter.OpenTelemetryProtocol   | 1.22.0        |
 | OpenTelemetry.Instrumentation.AspNet.AspNetMetricsInstrumentationOptions | OpenTelemetry.Instrumentation.AspNet           | 1.21.0        |
 
 ### Logs
 
 | Options type                                  | NuGet package                                | NuGet version |
 |-----------------------------------------------|----------------------------------------------|---------------|
-| OpenTelemetry.Logs.OpenTelemetryLoggerOptions | OpenTelemetry                                | 1.21.0        |
-| OpenTelemetry.Exporter.ConsoleExporterOptions | OpenTelemetry.Exporter.Console               | 1.21.0        |
-| OpenTelemetry.Exporter.OtlpExporterOptions    | OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.21.0        |
+| OpenTelemetry.Logs.OpenTelemetryLoggerOptions | OpenTelemetry                                | 1.22.0        |
+| OpenTelemetry.Exporter.ConsoleExporterOptions | OpenTelemetry.Exporter.Console               | 1.22.0        |
+| OpenTelemetry.Exporter.OtlpExporterOptions    | OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.22.0        |
 
 ### OpAMP
 

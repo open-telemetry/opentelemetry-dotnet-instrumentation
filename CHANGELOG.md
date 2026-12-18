@@ -10,6 +10,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Added
 
 - Added trace context propagation support for Npgsql 11.
+- Added `ILoggerProviderPlugin.CaptureLoggerProvider` for plugins.
+  See [plugins documentation](./docs/plugins.md) for details.
 - Support for [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis)
   traces instrumentation for versions `3.5.x`+ for .NET only.
 - Added `meter_provider.exemplar_filter` to file-based configuration,
@@ -20,8 +22,15 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 #### Dependency updates
 
+- Updated [Core components](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.22.0/VERSIONING.md#core-components):
+  [`1.22.0`](https://github.com/open-telemetry/opentelemetry-dotnet/releases/tag/core-1.22.0).
 - Following packages updated
-  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`.
+  - `Google.Protobuf` updated from `3.36.2` to `3.37.0`,
+  - `OpenTelemetry.Exporter.Prometheus.HttpListener`
+    from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`,
+  - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.21.0-beta.2`,
+  - `OpenTelemetry.Shims.OpenTracing` from `1.21.0-beta.1` to `1.22.0-beta.1`.
 - .NET Framework only, following packages updated
   - `Microsoft.Bcl.AsyncInterfaces` from `11.0.0` to `11.0.1`,
   - `Microsoft.Extensions.Configuration` from `11.0.0` to `11.0.1`,
@@ -53,6 +62,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Fix `NullReferenceException` when setting a duck-typed field or property to `null`.
+  ([#5522](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/issues/5522))
 - Fix a shutdown deadlock in the continuous profiler on .NET Framework.
 - Confirm thread suspension on a worker during Windows stack capture. Defer
   handle cleanup to the worker when Pico is loaded or a probe still uses the

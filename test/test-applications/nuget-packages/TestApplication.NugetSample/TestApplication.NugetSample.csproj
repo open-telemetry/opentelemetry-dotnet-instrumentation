@@ -7,5 +7,8 @@
   <ItemGroup>
     <PackageReference Include="OpenTelemetry.AutoInstrumentation" Version="$(NuGetPackageVersion)" Condition=" '$(NuGetPackageVersion)' != '' " />
     <PackageReference Include="OpenTelemetry.AutoInstrumentation" Version="1.20.0" Condition=" '$(NuGetPackageVersion)' == '' " />
+    <!-- System.Text.Json is a transitive package from OpenTelemetry.AutoInstrumentation. Needs update to fix https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+         Remove this line just after 1.21.0 release. -->
+    <PackageReference Include="System.Text.Json" VersionOverride="11.0.1" Condition=" '$(NuGetPackageVersion)' == '' and '$(TargetFrameworkIdentifier)' == '.NETFramework' " />
   </ItemGroup>
 </Project>

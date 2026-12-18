@@ -53,8 +53,8 @@ follow the [examples/demo/README.md](../examples/demo/README.md).
 OpenTelemetry .NET Automatic Instrumentation is built on top of
 [OpenTelemetry .NET](https://github.com/open-telemetry/opentelemetry-dotnet):
 
-- [Core components](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.21.0/VERSIONING.md#core-components):
-[`1.21.0`](https://github.com/open-telemetry/opentelemetry-dotnet/releases/tag/core-1.21.0)
+- [Core components](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.22.0/VERSIONING.md#core-components):
+[`1.22.0`](https://github.com/open-telemetry/opentelemetry-dotnet/releases/tag/core-1.22.0)
 - `System.Diagnostics.DiagnosticSource`: [`11.0.0`](https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/11.0.0)
   referencing `System.Runtime.CompilerServices.Unsafe`: [`6.1.2`](https://www.nuget.org/packages/System.Runtime.CompilerServices.Unsafe/6.1.2)
 

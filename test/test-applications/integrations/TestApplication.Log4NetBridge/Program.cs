@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using log4net;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Logs;
 using TestApplication.Shared;
 
 [assembly: log4net.Config.XmlConfigurator(Watch = true)]
@@ -27,6 +28,9 @@ internal static class Program
                 break;
             case "ILogger":
                 LogUsingILogger();
+                break;
+            case "log4net-flush":
+                LogUsingLog4NetAndFlushFromPlugin();
                 break;
             default:
                 throw new NotSupportedException($"{logApiName} is not supported.");
@@ -63,6 +67,16 @@ internal static class Program
 
         var exception = GetException();
         log.Error("Exception occurred", exception);
+    }
+
+    private static void LogUsingLog4NetAndFlushFromPlugin()
+    {
+        var log = LogManager.GetLogger(typeof(Program));
+        log.Info("Flushed by plugin.");
+        LoggerProviderPlugin.LoggerProvider!.ForceFlush();
+
+        // Wait to be killed by the test, so the log can only be exported by ForceFlush, not at shutdown.
+        Thread.Sleep(Timeout.Infinite);
     }
 
     private static Exception GetException()

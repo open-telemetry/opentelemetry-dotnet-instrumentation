@@ -24,6 +24,8 @@
     <PackageReference Include="Xunit.SkippableFact" />
     <!-- System.Security.Cryptography.Pkcs is a transitive package from Microsoft.Data.SqlClient. Needs update to fix https://github.com/advisories/GHSA-846f-f764-76mx -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Microsoft.Bcl.Cryptography is a transitive package from Microsoft.Data.SqlClient. Needs update to fix https://github.com/advisories/GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'" />
   </ItemGroup>
 
   <ItemGroup>

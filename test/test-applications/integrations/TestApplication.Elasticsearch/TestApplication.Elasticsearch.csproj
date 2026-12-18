@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <PackageReference Include="Elastic.Clients.Elasticsearch" VersionOverride="$(LibraryVersion)" />
+    <!-- System.Text.Json is a transitive package from Elastic.Clients.Elasticsearch. Needs update to fix https://github.com/advisories/GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="System.Text.Json" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'" />
   </ItemGroup>
 
 </Project>

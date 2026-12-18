@@ -39,7 +39,7 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "8.15.10",
-                "9.6.0",
+                "9.6.2",
 #endif
             ];
             return theoryData;
@@ -166,7 +166,7 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "8.3.0",
-                "8.5.12",
+                "8.5.13",
 #endif
             ];
             return theoryData;
@@ -311,7 +311,7 @@ public static partial class LibraryVersion
                 "10.1.4",
 #endif
 #if NET11_0 || NET10_0
-                "10.2.10",
+                "10.2.11",
 #endif
 #endif
             ];
@@ -364,12 +364,12 @@ public static partial class LibraryVersion
                 string.Empty,
 #else
                 "3.6.0",
-                "3.22.12",
+                "3.22.14",
 #if NET11_0 || NET10_0
                 "4.0.0",
 #endif
 #if NET11_0 || NET10_0
-                "4.9.2",
+                "4.10.0",
 #endif
 #endif
             ];
@@ -388,7 +388,7 @@ public static partial class LibraryVersion
                 "5.1.2",
                 "6.8.1",
                 "7.0.0",
-                "7.3.0",
+                "7.3.1",
 #endif
             ];
             return theoryData;
