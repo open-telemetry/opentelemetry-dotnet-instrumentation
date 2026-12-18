@@ -106,51 +106,28 @@ public class Log4NetBridgeTests : TestHelper
         using var collector = new MockLogsCollector(Output);
         SetExporter(collector);
 
-        // Logged in scope of an activity
-        collector.Expect(
-            logRecord =>
-            VerifyBody(logRecord, "{hello}, {world} at {time:t}!") &&
-            VerifyTraceContext(logRecord) &&
-            logRecord is { SeverityText: "Information", SeverityNumber: SeverityNumber.Info } &&
-            // 0 : "Hello"
-            // 1 : "world"
-            // 2 : timestamp
-            logRecord.Attributes.Count == 3,
-            "Expected Info record.");
+        collector.ExpectCollected(
+            records =>
+            {
+                var warningCount = records.Count(logRecord => VerifyBody(logRecord, "Before logger factory is built."));
 
-        // Logged with exception
-        collector.Expect(
-            logRecord =>
-            VerifyBody(logRecord, "Exception occurred") &&
-            // OtlpLogExporter adds exception related attributes (ConsoleExporter doesn't show them)
-            logRecord is { SeverityText: "Error", SeverityNumber: SeverityNumber.Error } &&
-            VerifyExceptionAttributes(logRecord) &&
-            logRecord.Attributes.Count == 3,
-            "Expected Error record.");
+                // Logged in the scope of an activity with three template arguments.
+                var informationCount = records.Count(logRecord =>
+                    VerifyBody(logRecord, "{hello}, {world} at {time:t}!") &&
+                    VerifyTraceContext(logRecord) &&
+                    logRecord is { SeverityText: "Information", SeverityNumber: SeverityNumber.Info } &&
+                    logRecord.Attributes.Count == 3);
 
-        EnableBytecodeInstrumentation();
-        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
+                // The OTLP exporter adds exception attributes.
+                var errorCount = records.Count(logRecord =>
+                    VerifyBody(logRecord, "Exception occurred") &&
+                    logRecord is { SeverityText: "Error", SeverityNumber: SeverityNumber.Error } &&
+                    VerifyExceptionAttributes(logRecord) &&
+                    logRecord.Attributes.Count == 3);
 
-        var (standardOutput, _, _) = RunTestApplication(new()
-        {
-            PackageVersion = packageVersion,
-            Arguments = "--api ILogger"
-        });
-
-        AssertStandardOutputExpectations(standardOutput);
-
-        collector.AssertExpectations();
-    }
-
-    [Theory]
-    [Trait("Category", "EndToEnd")]
-    [MemberData(nameof(LibraryVersion.log4net), MemberType = typeof(LibraryVersion))]
-    public async Task SubmitLogs_ThroughILoggerBridge_WhenLog4NetIsUsedAsILoggerAppenderForLogging_WithoutDuplicates(string packageVersion)
-    {
-        using var collector = new MockLogsCollector(Output);
-        SetExporter(collector);
-
-        collector.ExpectCollected(records => records.Count == 3, "App logs should be exported once.");
+                return records.Count == 3 && warningCount == 1 && informationCount == 1 && errorCount == 1;
+            },
+            "Expected one warning before the logger factory is built, one correlated Information record, and one Error record with exception attributes.");
 
         EnableBytecodeInstrumentation();
         SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGS_ENABLE_LOG4NET_BRIDGE", "true");
@@ -162,10 +139,6 @@ public class Log4NetBridgeTests : TestHelper
         });
 
         AssertStandardOutputExpectations(standardOutput);
-
-        // wait for fixed amount of time for logs to be collected before asserting
-        await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-
         collector.AssertCollected();
     }
 
