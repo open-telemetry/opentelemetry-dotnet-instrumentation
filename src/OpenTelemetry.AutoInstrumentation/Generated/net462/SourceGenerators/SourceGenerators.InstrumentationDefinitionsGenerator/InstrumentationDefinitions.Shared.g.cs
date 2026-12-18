@@ -954,7 +954,7 @@ internal static partial class InstrumentationDefinitions
             }
             if (categories != 0)
             {
-                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Microsoft.Data.SqlClient"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Microsoft.Data.SqlClient.SqlCommand"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("WriteBeginExecuteEvent"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void"), 1, 1, 0, 0, 7, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.SqlClient.Integrations.SqlCommandWriteBeginExecuteEventIntegration"), 0, categories));
+                nativeCallTargetDefinitions.Add(new(NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Microsoft.Data.SqlClient"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("Microsoft.Data.SqlClient.SqlCommand"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("WriteBeginExecuteEvent"), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16StringArray("System.Void"), 1, 1, 0, 0, 8, 65535, 65535, NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String(AssemblyFullName), NativeCallTargetUnmanagedMemoryHelper.AllocateAndWriteUtf16String("OpenTelemetry.AutoInstrumentation.Instrumentations.SqlClient.Integrations.SqlCommandWriteBeginExecuteEventIntegration"), 0, categories));
             }
         }
         {
