@@ -28,11 +28,28 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   - `Google.Protobuf` updated from `3.36.2` to `3.37.0`,
   - `OpenTelemetry.Exporter.Prometheus.HttpListener`
     from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Instrumentation.GrpcNetClient`
+    from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Instrumentation.Http` from `1.21.0` to `1.22.0`,
+  - `OpenTelemetry.Instrumentation.Process` from `1.21.0-rc.1` to `1.22.0-rc.1`,
+  - `OpenTelemetry.Instrumentation.Quartz` from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Instrumentation.SqlClient` from `1.21.0` to `1.22.0`,
   - `OpenTelemetry.Instrumentation.StackExchangeRedis`
     from `1.21.0-beta.1` to `1.22.0-beta.1`,
-  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.21.0-beta.2`,
-  - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.21.0-beta.2`,
+  - `OpenTelemetry.Instrumentation.Wcf` from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Resources.Azure` from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Resources.Host` from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Resources.OperatingSystem`
+    from `1.21.0-beta.1` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Resources.Process` from `1.21.0-rc.1` to `1.22.0-rc.1`,
+  - `OpenTelemetry.Resources.ProcessRuntime`
+    from `1.21.0-beta.1` to `1.22.0-beta.1`,
   - `OpenTelemetry.Shims.OpenTracing` from `1.21.0-beta.1` to `1.22.0-beta.1`.
+- .NET only, following packages updated
+  - `OpenTelemetry.Instrumentation.AspNetCore` from `1.21.0` to `1.22.0`,
+  - `OpenTelemetry.Instrumentation.EntityFrameworkCore`
+    from `1.21.0-beta.2` to `1.22.0-beta.1`,
+  - `OpenTelemetry.Resources.Container` from `1.21.0-beta.1` to `1.22.0-beta.1`.
 - .NET Framework only, following packages updated
   - `Microsoft.Bcl.AsyncInterfaces` from `11.0.0` to `11.0.1`,
   - `Microsoft.Extensions.Configuration` from `11.0.0` to `11.0.1`,
@@ -51,6 +68,10 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   - `Microsoft.Extensions.Options.ConfigurationExtensions`
     from `11.0.0` to `11.0.1`,
   - `Microsoft.Extensions.Primitives` from `11.0.0` to `11.0.1`,
+  - `OpenTelemetry.Instrumentation.AspNet` from `1.21.0` to `1.22.0`,
+  - `OpenTelemetry.Instrumentation.AspNet.TelemetryHttpModule`
+    from `1.21.0` to `1.22.0`,
+  - `OpenTelemetry.Instrumentation.Runtime` from `1.21.0` to `1.22.0`,
   - `System.Diagnostics.DiagnosticSource` from `11.0.0` to `11.0.1`,
   - `System.IO.Pipelines` from `11.0.0` to `11.0.1`,
   - `System.Text.Encodings.Web` from `11.0.0` to `11.0.1`,
