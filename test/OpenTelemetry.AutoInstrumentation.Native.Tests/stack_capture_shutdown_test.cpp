@@ -15,9 +15,12 @@
 #include <algorithm>
 #include <functional>
 #include <future>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -51,6 +54,32 @@ public:
         }
 
         return guard.result_;
+    }
+
+    static void AbandonClaimedProbe(StackWalkGuard& guard)
+    {
+        StackWalkGuard::ProbeRequest req;
+        HANDLE                       handle = nullptr;
+        ASSERT_EQ(StackWalkGuard::WorkKind::Probe, guard.WaitAndClaimWork(req, handle));
+        EXPECT_EQ(StackWalkGuard::ProbeResult::Failed, guard.AwaitProbeResult());
+
+        const bool ok = guard.RunProbe(req);
+        EXPECT_FALSE(ok);
+        EXPECT_EQ(StackWalkGuard::ProbeStage::None, guard.GetStage());
+        guard.CompleteProbe(req, ok);
+        EXPECT_TRUE(guard.IsIdle());
+    }
+
+    static bool WaitForWorkerExit(StackWalkGuard& guard)
+    {
+        return ::WaitForSingleObject(guard.worker_->native_handle(), 1000) == WAIT_OBJECT_0;
+    }
+
+    static std::vector<HANDLE> PendingCloses(StackWalkGuard& guard)
+    {
+        std::lock_guard<std::mutex> lock(guard.mutex_);
+        const auto                  begin = guard.pendingCloses_.begin();
+        return std::vector<HANDLE>(begin, begin + guard.pendingCloseCount_);
     }
 
 #if defined(_M_AMD64)
@@ -318,7 +347,9 @@ enum class HandleEvent
     GetContextCanary,
     ResumeTarget,
     ResumeCanary,
+    CloseTargetStarted,
     CloseTarget,
+    CloseCanaryStarted,
     CloseCanary,
     CloseProbeStarted,
     CloseProbe,
@@ -384,10 +415,10 @@ public:
         std::lock_guard<std::mutex> lock(fenceMutex_);
     }
 
-    bool WaitForCloseAttempt()
+    bool WaitForCloseAttempt(std::chrono::milliseconds timeout = std::chrono::seconds(1))
     {
         std::unique_lock<std::mutex> lock(stateMutex_);
-        return stateCv_.wait_for(lock, std::chrono::seconds(1), [this] { return closeAttempted_; });
+        return stateCv_.wait_for(lock, timeout, [this] { return closeAttempted_; });
     }
 
 private:
@@ -418,7 +449,13 @@ public:
 
     ProfilerStackCapture::ThreadOperations Operations() const
     {
-        return {Open, LastError, Close, Suspend, Resume, GetContext, Wait};
+        return {Open, LastError, Close, Suspend, Resume, GetContext, Wait, FindModule};
+    }
+
+    std::vector<HandleEvent> Events()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return events;
     }
 
     void SetCallerThread()
@@ -454,6 +491,11 @@ public:
         if (context == nullptr && runtimeSuspended_)
         {
             RecordEvent(HandleEvent::SeedlessDss);
+            if (seedlessSuccesses > 0)
+            {
+                --seedlessSuccesses;
+                return callback(1, 1, 0, 0, nullptr, clientData);
+            }
             return E_FAIL; // Force the .NET native fallback.
         }
         RecordEvent(HandleEvent::Capture);
@@ -476,6 +518,10 @@ public:
 
     HRESULT ResumeRuntime() override
     {
+        if (fenceOnRuntimeResume != nullptr)
+        {
+            fenceOnRuntimeResume->PassThrough();
+        }
         {
             std::lock_guard<std::mutex> lock(mutex_);
             events.push_back(HandleEvent::ResumeRuntime);
@@ -496,13 +542,16 @@ public:
     int                      closeCalls                 = 0;
     int                      closeWhileThreadSuspended  = 0;
     int                      closesOnCaller             = 0;
+    int                      seedlessSuccesses          = 0;
     CloseHandleFence*        fenceOnRuntimeSuspend      = nullptr;
+    CloseHandleFence*        fenceOnRuntimeResume       = nullptr;
     CloseHandleFence*        fenceOnTargetSuspend       = nullptr;
     CloseHandleFence*        fenceOnCanarySuspend       = nullptr;
     CloseHandleFence*        fenceOnAnyProbe            = nullptr;
     CloseHandleFence*        fenceOnActualClose         = nullptr;
     CloseHandleFence*        fenceOnCanaryClose         = nullptr;
-    DWORD                    fencedTargetId             = 0;
+    CloseHandleFence*        fenceOnContext             = nullptr;
+    DWORD                    contextFenceId             = 0;
     BOOL                     actualCloseResult          = TRUE;
     BOOL                     probeCloseResult           = TRUE;
     DWORD                    exitedBeforeSuspendId      = 0;
@@ -521,8 +570,20 @@ public:
     DWORD                    canaryResumeResult         = 1;
     DWORD                    targetSuspendPreviousCount = 0;
     DWORD                    canarySuspendPreviousCount = 0;
+    bool                     picoLoaded                 = true;
+#if defined(_M_AMD64)
+    HANDLE realCloseMutex = nullptr;
+#endif
 
 private:
+    static HMODULE WINAPI FindModule(LPCWSTR library)
+    {
+        const std::wstring_view name(library);
+        if (name == WStr("picohelper.dll") && instance_->picoLoaded)
+            return reinterpret_cast<HMODULE>(2);
+        return nullptr;
+    }
+
     void RecordEvent(HandleEvent event)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -540,8 +601,7 @@ private:
     {
         auto&                       api = *instance_;
         std::lock_guard<std::mutex> lock(api.mutex_);
-        (void)access;
-        if (id == ::GetCurrentThreadId())
+        if (access == THREAD_QUERY_INFORMATION && id == ::GetCurrentThreadId())
         {
             api.events.push_back(HandleEvent::OpenProbe);
             return api.failProbeOpen ? nullptr : reinterpret_cast<HANDLE>(ProbeId);
@@ -569,6 +629,17 @@ private:
         if (id == ProbeId)
         {
             api.RecordEvent(HandleEvent::CloseProbeStarted);
+#if defined(_M_AMD64)
+            if (api.realCloseMutex != nullptr)
+            {
+                const DWORD result = ::WaitForSingleObjectEx(api.realCloseMutex, 3000, FALSE);
+                if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED)
+                    return FALSE;
+                ::ReleaseMutex(api.realCloseMutex);
+                api.RecordEvent(HandleEvent::CloseProbe);
+                return TRUE;
+            }
+#endif
             CloseHandleFence* fence = nullptr;
             {
                 std::lock_guard<std::mutex> lock(api.mutex_);
@@ -592,6 +663,7 @@ private:
             api.RecordEvent(HandleEvent::CloseProbe);
             return api.probeCloseResult;
         }
+        api.RecordEvent(id == CanaryId ? HandleEvent::CloseCanaryStarted : HandleEvent::CloseTargetStarted);
         if (api.fenceOnTargetSuspend != nullptr)
         {
             api.fenceOnTargetSuspend->PassThrough();
@@ -632,7 +704,7 @@ private:
         }
         api.Record(canary ? HandleEvent::SuspendCanary : HandleEvent::SuspendTarget,
                    canary ? api.canarySuspended_ : api.targetSuspended_, true);
-        if (!canary && api.fenceOnTargetSuspend != nullptr && (api.fencedTargetId == 0 || api.fencedTargetId == id))
+        if (!canary && api.fenceOnTargetSuspend != nullptr)
         {
             api.fenceParked = api.fenceOnTargetSuspend->ParkOwner();
         }
@@ -648,8 +720,7 @@ private:
         auto&       api                     = *instance_;
         const bool  canary                  = reinterpret_cast<ULONG_PTR>(handle) == CanaryId;
         const DWORD result                  = canary ? api.canaryResumeResult : api.targetResumeResult;
-        const DWORD previousSuspendCount    = canary ? api.canarySuspendPreviousCount : api.targetSuspendPreviousCount;
-        const bool  resumedCaptureIncrement = result != static_cast<DWORD>(-1) && result == previousSuspendCount + 1;
+        const bool  resumedCaptureIncrement = result != static_cast<DWORD>(-1);
         {
             std::lock_guard<std::mutex> lock(api.mutex_);
             api.events.push_back(canary ? HandleEvent::ResumeCanary : HandleEvent::ResumeTarget);
@@ -674,6 +745,8 @@ private:
         auto&      api = *instance_;
         const auto id  = reinterpret_cast<ULONG_PTR>(handle);
         api.RecordEvent(id == CanaryId ? HandleEvent::GetContextCanary : HandleEvent::GetContextTarget);
+        if (api.fenceOnContext != nullptr && (api.contextFenceId == 0 || api.contextFenceId == id))
+            api.fenceOnContext->PassThrough();
         if (id == api.exitOnContextId)
         {
             std::lock_guard<std::mutex> lock(api.mutex_);
@@ -695,8 +768,9 @@ private:
 
     static DWORD WINAPI Wait(HANDLE handle, DWORD)
     {
-        auto&      api = *instance_;
-        const auto id  = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(handle));
+        auto&                       api = *instance_;
+        const auto                  id  = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(handle));
+        std::lock_guard<std::mutex> lock(api.mutex_);
         if (id == api.exitedBeforeSuspendId || id == api.exitedId_)
         {
             return WAIT_OBJECT_0;
@@ -920,685 +994,694 @@ TEST(StackCapturerTest, RequestShutdownDuringCapturePreventsTheNextThread)
 }
 
 #if defined(_WIN32)
-TEST(StackCaptureHandleOrderTest, NetFxResumesBothThreadsBeforeClosingHandles)
+namespace
 {
-    using Event = HandleEvent;
-    CloseHandleTestApi api;
-    {
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = api.Operations();
-        ProfilerStackCapture::NetFxRuntimeCapture runtime(&api, options);
-        wchar_t                                   name[] = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime.OnThreadNameChanged(api.CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime.OnThreadAssignedToOSThread(api.CanaryId, api.CanaryId);
-        ASSERT_TRUE(runtime.IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
+using namespace ProfilerStackCapture;
+using Event = HandleEvent;
+using namespace std::chrono_literals;
 
-        EXPECT_EQ(S_OK, runtime.CaptureStack(1, &context));
-    }
-    const std::vector<Event> expected{Event::OpenTarget,       Event::OpenCanary,        Event::SuspendTarget,
-                                      Event::GetContextTarget, Event::OpenProbe,         Event::CloseProbeStarted,
-                                      Event::CloseProbe,       Event::SuspendCanary,     Event::GetContextCanary,
-                                      Event::OpenProbe,        Event::CloseProbeStarted, Event::CloseProbe,
-                                      Event::Capture,          Event::ResumeCanary,      Event::ResumeTarget,
-                                      Event::CloseCanary,      Event::CloseTarget};
-    EXPECT_EQ(expected, api.events);
-    EXPECT_EQ(2, api.closeCalls);
-    EXPECT_EQ(2, api.closesOnCaller);
-    EXPECT_EQ(0, api.closeWhileThreadSuspended);
-}
-
-TEST(StackCaptureHandleOrderTest, NetFxClosesHandlesAfterResumeWhenCaptureFails)
+std::unique_ptr<IStackCapturer> MakeNetFxCapturer(std::unique_ptr<CloseHandleTestApi> api,
+                                                  std::chrono::milliseconds           budget = 500ms)
 {
-    using Event = HandleEvent;
-    CloseHandleTestApi api;
-    api.captureResult = E_FAIL;
-    {
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = api.Operations();
-        ProfilerStackCapture::NetFxRuntimeCapture runtime(&api, options);
-        wchar_t                                   name[] = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime.OnThreadNameChanged(api.CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime.OnThreadAssignedToOSThread(api.CanaryId, api.CanaryId);
-        ASSERT_TRUE(runtime.IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-        EXPECT_EQ(E_FAIL, runtime.CaptureStack(1, &context));
-    }
-    const std::vector<Event> expected{Event::OpenTarget,       Event::OpenCanary,        Event::SuspendTarget,
-                                      Event::GetContextTarget, Event::OpenProbe,         Event::CloseProbeStarted,
-                                      Event::CloseProbe,       Event::SuspendCanary,     Event::GetContextCanary,
-                                      Event::OpenProbe,        Event::CloseProbeStarted, Event::CloseProbe,
-                                      Event::Capture,          Event::ResumeCanary,      Event::ResumeTarget,
-                                      Event::CloseCanary,      Event::CloseTarget};
-    EXPECT_EQ(expected, api.events);
-    EXPECT_EQ(2, api.closeCalls);
-    EXPECT_EQ(0, api.closeWhileThreadSuspended);
-}
-
-TEST(StackCaptureHandleOrderTest, NetFxCaptureExceptionDiscardsCohortAndClosesHandles)
-{
-    using Event              = HandleEvent;
-    auto  api                = std::make_unique<CloseHandleTestApi>();
-    auto* observed           = api.get();
-    observed->throwOnCapture = true;
-
-    ProfilerStackCapture::NetFxCaptureOptions options;
-    options.threadOperations = observed->Operations();
-    auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
+    NetFxCaptureOptions options;
+    options.probeTimeout     = budget;
+    options.threadOperations = api->Operations();
+    auto    runtime          = std::make_unique<NetFxRuntimeCapture>(api.get(), options);
     wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-    runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-    runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_TRUE(capturer->IsReady());
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::Capture));
-    EXPECT_EQ(2, observed->closeCalls);
-    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-}
-
-TEST(StackCaptureHandleOrderTest, NetFxProbeTimeoutSkipsTargetsAfterWorkerClosesHandles)
-{
-    using Event = HandleEvent;
-    for (const bool failCanaryProbe : {false, true})
-    {
-        SCOPED_TRACE(failCanaryProbe);
-        CloseHandleFence fence;
-        auto             api      = std::make_unique<CloseHandleTestApi>();
-        auto*            observed = api.get();
-        if (failCanaryProbe)
-        {
-            observed->fenceOnCanarySuspend = &fence;
-        }
-        else
-        {
-            observed->fenceOnTargetSuspend = &fence;
-        }
-
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.probeTimeout     = std::chrono::milliseconds(50);
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-        ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-        EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2}, &context));
-        capturer->RequestShutdown();
-        capturer->WaitForShutdown();
-
-        EXPECT_FALSE(context.cancellationRequested);
-        EXPECT_TRUE(observed->fenceParked);
-        EXPECT_EQ(4, observed->closeCalls);
-        EXPECT_EQ(0, observed->closesOnCaller);
-        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-        EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::Capture));
-        EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget),
-                  FindEventIndex(observed->events, Event::OpenTarget, 1));
-    }
-}
-
-TEST(StackCaptureHandleOrderTest, NetFxTimedOutClosePairParksAdmissionUntilBothCloseOrShutdown)
-{
-    using namespace std::chrono_literals;
-    for (const bool shutdownDuringFirstClose : {false, true})
-    {
-        SCOPED_TRACE(shutdownDuringFirstClose);
-        CloseHandleFence probeFence;
-        CloseHandleFence canaryCloseFence;
-        CloseHandleFence targetCloseFence;
-        ASSERT_TRUE(canaryCloseFence.ParkOwner());
-        ASSERT_TRUE(targetCloseFence.ParkOwner());
-
-        auto  api                      = std::make_unique<CloseHandleTestApi>();
-        auto* observed                 = api.get();
-        observed->fenceOnCanarySuspend = &probeFence;
-        observed->fenceOnCanaryClose   = &canaryCloseFence;
-        observed->fenceOnActualClose   = &targetCloseFence;
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.probeTimeout     = 50ms;
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-        ASSERT_TRUE(capturer->IsReady());
-
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-        auto       capture = std::async(std::launch::async, [&] { return capturer->CaptureStacks({1, 2}, &context); });
-        const auto captureStatus = capture.wait_for(1s);
-        if (captureStatus != std::future_status::ready)
-        {
-            canaryCloseFence.ReleaseOwner();
-            targetCloseFence.ReleaseOwner();
-        }
-        EXPECT_EQ(S_FALSE, capture.get());
-        ASSERT_EQ(std::future_status::ready, captureStatus);
-        EXPECT_TRUE(context.cancellationRequested);
-        EXPECT_TRUE(canaryCloseFence.WaitForCloseAttempt());
-
-        auto admission = std::async(std::launch::async, [&] { return capturer->WaitForCaptureReady(); });
-        EXPECT_EQ(std::future_status::timeout, admission.wait_for(20ms));
-        if (shutdownDuringFirstClose)
-        {
-            capturer->RequestShutdown();
-        }
-        else
-        {
-            canaryCloseFence.ReleaseOwner();
-            EXPECT_TRUE(targetCloseFence.WaitForCloseAttempt());
-            EXPECT_EQ(std::future_status::timeout, admission.wait_for(20ms));
-            targetCloseFence.ReleaseOwner();
-        }
-        const auto admissionStatus = admission.wait_for(1s);
-        capturer->RequestShutdown();
-        canaryCloseFence.ReleaseOwner();
-        targetCloseFence.ReleaseOwner();
-        EXPECT_EQ(std::future_status::ready, admissionStatus);
-        EXPECT_EQ(!shutdownDuringFirstClose, admission.get());
-        EXPECT_TRUE(capturer->WaitForShutdown());
-
-        EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), HandleEvent::OpenTarget));
-        EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), HandleEvent::CloseCanary));
-        EXPECT_EQ(shutdownDuringFirstClose ? 0 : 1,
-                  std::count(observed->events.begin(), observed->events.end(), HandleEvent::CloseTarget));
-        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-    }
-}
-
-TEST(ThreadSuspensionGuardTest, ConfirmedExitDuringContextAcquisitionDischargesSuspension)
-{
-    CloseHandleTestApi api;
-    api.exitOnContextId                                  = 1;
-    const auto                                operations = api.Operations();
-    ProfilerStackCapture::ThreadCaptureHandle handle(1, operations);
-    ASSERT_EQ(S_OK, handle.Status());
-    using ProfilerStackCapture::ThreadCaptureState;
-    ThreadCaptureState state(ThreadCaptureState::ContextFailureCleanup::Worker);
-    {
-        ProfilerStackCapture::ThreadSuspensionGuard suspension(handle, state);
-        EXPECT_FALSE(static_cast<bool>(suspension));
-        EXPECT_EQ(S_FALSE, suspension.Status());
-    }
-    EXPECT_EQ(ProfilerStackCapture::CloseDisposition::Direct, state.Disposition());
-    EXPECT_EQ(0, std::count(api.events.begin(), api.events.end(), HandleEvent::ResumeTarget));
-    EXPECT_TRUE(static_cast<bool>(handle));
-    EXPECT_TRUE(handle.Close());
-    EXPECT_FALSE(static_cast<bool>(handle));
-    EXPECT_EQ(E_FAIL, handle.Status());
-}
-
-TEST(StackCaptureHandleOrderTest, ExitedTargetIsSkippedAndTheRestOfTheCohortIsCaptured)
-{
-    using Event = HandleEvent;
-    for (const bool exitBeforeSuspend : {false, true})
-    {
-        SCOPED_TRACE(exitBeforeSuspend);
-        auto  api      = std::make_unique<CloseHandleTestApi>();
-        auto* observed = api.get();
-        if (exitBeforeSuspend)
-            observed->exitedBeforeSuspendId = 1;
-        else
-            observed->exitOnSuspendId = 1;
-
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-        ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-        EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2}, &context));
-        EXPECT_FALSE(context.cancellationRequested);
-        EXPECT_EQ(exitBeforeSuspend ? 1 : 2,
-                  std::count(observed->events.begin(), observed->events.end(), Event::SuspendTarget));
-        EXPECT_EQ(1u, std::count(observed->events.begin(), observed->events.end(), Event::GetContextTarget));
-        EXPECT_EQ(1u, std::count(observed->events.begin(), observed->events.end(), Event::Capture));
-        EXPECT_EQ(2u, std::count(observed->events.begin(), observed->events.end(), Event::CloseProbe));
-        EXPECT_EQ(2u, std::count(observed->events.begin(), observed->events.end(), Event::CloseTarget));
-        EXPECT_EQ(2u, std::count(observed->events.begin(), observed->events.end(), Event::CloseCanary));
-        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-    }
-}
-
-TEST(StackCaptureHandleOrderTest, OpenThreadFailureDistinguishesExitedTargetFromMemberFailure)
-{
-    using Event = HandleEvent;
-    const DWORD errors[]{ERROR_INVALID_PARAMETER, ERROR_ACCESS_DENIED};
-    for (const DWORD error : errors)
-    {
-        SCOPED_TRACE(error);
-        const HRESULT expectedResult = error == ERROR_INVALID_PARAMETER ? S_OK : E_FAIL;
-        auto          api            = std::make_unique<CloseHandleTestApi>();
-        auto*         observed       = api.get();
-        observed->openFailureId      = 1;
-        observed->openFailureError   = error;
-
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-        ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-        EXPECT_EQ(expectedResult, capturer->CaptureStacks({1, 2}, &context));
-        EXPECT_FALSE(context.cancellationRequested);
-        EXPECT_LT(FindEventIndex(observed->events, Event::Capture), observed->events.size());
-        capturer->RequestShutdown();
-        capturer->WaitForShutdown();
-    }
-}
-
-TEST(StackCaptureHandleOrderTest, NetFxContextFailureResumesAndClosesWithoutProbingTheFailedSuspension)
-{
-    using Event = HandleEvent;
-    for (const bool failCanaryContext : {false, true})
-    {
-        SCOPED_TRACE(failCanaryContext);
-        auto  api                  = std::make_unique<CloseHandleTestApi>();
-        auto* observed             = api.get();
-        observed->contextFailureId = failCanaryContext ? observed->CanaryId : 1;
-
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-        ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-        EXPECT_EQ(E_FAIL, capturer->CaptureStacks({1, 2}, &context));
-        capturer->RequestShutdown();
-        capturer->WaitForShutdown();
-
-        EXPECT_FALSE(context.cancellationRequested);
-        EXPECT_EQ(failCanaryContext ? 0 : 1,
-                  std::count(observed->events.begin(), observed->events.end(), Event::Capture));
-        EXPECT_EQ(2, std::count(observed->events.begin(), observed->events.end(), Event::CloseProbeStarted));
-        EXPECT_EQ(2, std::count(observed->events.begin(), observed->events.end(), Event::ResumeTarget));
-        EXPECT_EQ(failCanaryContext ? 2 : 1,
-                  std::count(observed->events.begin(), observed->events.end(), Event::ResumeCanary));
-        EXPECT_EQ(4, observed->closesOnCaller);
-        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-    }
-}
-
-TEST(StackCaptureHandleOrderTest, ExitedTargetWithFailedActualCloseStopsNetFxCapture)
-{
-    auto  api                   = std::make_unique<CloseHandleTestApi>();
-    auto* observed              = api.get();
-    observed->exitOnSuspendId   = 1;
-    observed->actualCloseResult = FALSE;
-
-    ProfilerStackCapture::NetFxCaptureOptions options;
-    options.probeTimeout     = std::chrono::milliseconds(50);
-    options.threadOperations = observed->Operations();
-    auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-    wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-    runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-    runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1}, &context));
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_FALSE(capturer->IsReady());
-    EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, HandleEvent::Capture));
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
+    runtime->OnThreadNameChanged(api->CanaryId, ARRAYSIZE(name) - 1, name);
+    runtime->OnThreadAssignedToOSThread(api->CanaryId, api->CanaryId);
+    return CreateStackCapturer(std::move(api), std::move(runtime));
 }
 
 #if defined(_M_AMD64)
-TEST(StackCaptureHandleOrderTest, ClrThreadResumeFailureFaultsTheServiceAndAbandonsFallbackHandle)
+std::unique_ptr<IStackCapturer> MakeClrCapturer(std::unique_ptr<CloseHandleTestApi> api,
+                                                std::chrono::milliseconds           budget = 500ms)
 {
-    using Event                  = HandleEvent;
-    auto  api                    = std::make_unique<CloseHandleTestApi>();
-    auto* observed               = api.get();
-    observed->targetResumeResult = static_cast<DWORD>(-1);
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_LT(FindEventIndex(observed->events, Event::ResumeTarget),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
-    EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::CloseTarget));
-
-    const auto eventCount = observed->events.size();
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_EQ(eventCount, observed->events.size());
-
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
-}
-
-TEST(StackCaptureHandleOrderTest, ClrResumeCountAccountsForAnExistingSuspension)
-{
-    using Event                          = HandleEvent;
-    auto  api                            = std::make_unique<CloseHandleTestApi>();
-    auto* observed                       = api.get();
-    observed->targetSuspendPreviousCount = 1;
-    observed->targetResumeResult         = 2;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
-    EXPECT_FALSE(context.cancellationRequested);
-    EXPECT_LT(FindEventIndex(observed->events, Event::ResumeTarget),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
-    EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
-    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
+    auto runtime = std::make_unique<ClrRuntimeCapture>(api.get(), budget, api->Operations());
+    return CreateStackCapturer(std::move(api), std::move(runtime));
 }
 #endif
+} // namespace
 
-TEST(StackCaptureHandleOrderTest, NetFxThreadResumeFailureFaultsTheServiceAndAbandonsHandles)
+#if defined(_M_AMD64)
+TEST(StackCaptureHandleOrderTest, CloseHandleProbesFollowPicoPresenceAtCohortAdmission)
 {
-    for (const bool failCanaryContext : {false, true})
+    for (const bool clr : {false, true})
     {
-        SCOPED_TRACE(failCanaryContext);
-        auto  api                    = std::make_unique<CloseHandleTestApi>();
-        auto* observed               = api.get();
-        observed->targetResumeResult = static_cast<DWORD>(-1);
-        if (failCanaryContext)
-            observed->contextFailureId = observed->CanaryId;
-
-        ProfilerStackCapture::NetFxCaptureOptions options;
-        options.threadOperations = observed->Operations();
-        auto    runtime          = std::make_unique<ProfilerStackCapture::NetFxRuntimeCapture>(observed, options);
-        wchar_t name[]           = WStr("OpenTelemetry Profiler Canary Thread");
-        runtime->OnThreadNameChanged(observed->CanaryId, ARRAYSIZE(name) - 1, name);
-        runtime->OnThreadAssignedToOSThread(observed->CanaryId, observed->CanaryId);
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+        SCOPED_TRACE(clr);
+        auto  api            = std::make_unique<CloseHandleTestApi>();
+        auto* observed       = api.get();
+        observed->picoLoaded = false;
+        auto capturer        = clr ? MakeClrCapturer(std::move(api)) : MakeNetFxCapturer(std::move(api));
         ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
 
-        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-        EXPECT_TRUE(context.cancellationRequested);
-        EXPECT_EQ(0, observed->closeCalls);
+        StackSnapshotCallbackContext context{};
+        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
+        const auto before = observed->Events();
+        EXPECT_EQ(0, std::count(before.begin(), before.end(), Event::OpenProbe));
+        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::GetContextTarget));
+        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::Capture));
+        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::CloseTarget));
 
-        const auto eventCount = observed->events.size();
-        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-        EXPECT_EQ(eventCount, observed->events.size());
+        observed->picoLoaded = true;
+        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
+        const auto after = observed->Events();
+        EXPECT_EQ(clr ? 2 : 1, std::count(after.begin(), after.end(), Event::OpenProbe));
 
-        capturer->RequestShutdown();
-        capturer->WaitForShutdown();
+        observed->picoLoaded = false;
+        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
+        const auto unloaded = observed->Events();
+        EXPECT_EQ(clr ? 2 : 1, std::count(unloaded.begin(), unloaded.end(), Event::OpenProbe));
+        EXPECT_EQ(3, std::count(unloaded.begin(), unloaded.end(), Event::Capture));
+        EXPECT_EQ(clr ? 2 : 4, observed->closesOnCaller);
     }
 }
 
+TEST(StackWalkGuardTest, CloseProbeTimeoutResumesTargetWhileRealMutexIsHeld)
+{
+    // Keep the real mutex held until the sampler has left its suspension scope.
+    const std::unique_ptr<void, decltype(&::CloseHandle)> mutex(::CreateMutexW(nullptr, TRUE, nullptr), ::CloseHandle);
+    ASSERT_NE(nullptr, mutex.get());
+    CloseHandleTestApi api;
+    api.realCloseMutex        = mutex.get();
+    const auto     operations = api.Operations();
+    StackWalkGuard worker(&api, 250ms, operations);
+    ASSERT_TRUE(worker.WaitForInitialization());
+    ASSERT_TRUE(worker.BeginCohort());
+
+    {
+        RequestGuard request(worker);
+        ASSERT_TRUE(request);
+        HANDLE target = nullptr;
+        ASSERT_EQ(S_OK, request.Open(1, target));
+        ThreadSuspensionGuard suspension(target, operations, request.SuspensionState());
+        ASSERT_TRUE(suspension);
+        CONTEXT context{};
+        ASSERT_TRUE(worker.PostThreadPreparation(request.BorrowHandles(), context, (CaptureDeadline::max)()));
+        EXPECT_EQ(StackWalkGuard::ProbeResult::CloseHandleProbeTimeout, worker.AwaitProbeResult());
+    }
+
+    worker.EndCohort();
+    const auto blocked = api.Events();
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::GetContextTarget));
+    EXPECT_LT(FindEventIndex(blocked, Event::CloseProbeStarted), FindEventIndex(blocked, Event::ResumeTarget));
+    EXPECT_LT(FindEventIndex(blocked, Event::ResumeTarget), blocked.size());
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseProbe));
+    EXPECT_NE(FALSE, ::ReleaseMutex(mutex.get()));
+    ASSERT_TRUE(worker.WaitForCaptureReady());
+    const auto events = api.Events();
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::CloseProbe));
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::CloseTarget));
+}
+
+#endif
+
+TEST(StackCaptureHandleOrderTest, NetFxConfirmsBothThreadsThenClosesOnWorkerAfterResume)
+{
+    for (const HRESULT outcome : {S_OK, E_FAIL})
+    {
+        SCOPED_TRACE(outcome);
+        auto  api               = std::make_unique<CloseHandleTestApi>();
+        auto* observed          = api.get();
+        observed->captureResult = outcome;
+        auto capturer           = MakeNetFxCapturer(std::move(api));
+        ASSERT_TRUE(capturer->IsReady());
+        StackSnapshotCallbackContext context{};
+
+        EXPECT_EQ(outcome, capturer->CaptureStacks({1}, &context));
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
+
+        const std::vector<Event> expected{Event::OpenTarget,       Event::OpenCanary,
+                                          Event::SuspendTarget,    Event::SuspendCanary,
+                                          Event::GetContextTarget, Event::GetContextCanary,
 #if defined(_M_AMD64)
-TEST(StackCaptureHandleOrderTest, ClrRuntimeProbeTimeoutResumesBeforeProbeCloseCompletes)
-{
-    using Event = HandleEvent;
-    CloseHandleFence fence;
-    auto             api            = std::make_unique<CloseHandleTestApi>();
-    auto*            observed       = api.get();
-    observed->fenceOnRuntimeSuspend = &fence;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(E_FAIL, capturer->CaptureStacks({1}, &context));
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
-
-    ASSERT_TRUE(observed->fenceParked);
-    const auto probeStarted = FindEventIndex(observed->events, Event::CloseProbeStarted);
-    const auto resumed      = FindEventIndex(observed->events, Event::ResumeRuntime);
-    const auto probeClosed  = FindEventIndex(observed->events, Event::CloseProbe);
-    EXPECT_LT(probeStarted, resumed);
-    EXPECT_LT(resumed, probeClosed);
-    EXPECT_EQ(observed->events.size(), FindEventIndex(observed->events, Event::OpenTarget));
+                                          Event::OpenProbe,        Event::CloseProbeStarted,
+                                          Event::CloseProbe,
+#endif
+                                          Event::Capture,          Event::ResumeCanary,
+                                          Event::ResumeTarget,     Event::CloseCanaryStarted,
+                                          Event::CloseCanary,      Event::CloseTargetStarted,
+                                          Event::CloseTarget};
+        EXPECT_EQ(expected, observed->Events());
+        EXPECT_EQ(0, observed->closesOnCaller);
+        EXPECT_EQ(0, observed->closeWhileThreadSuspended);
+    }
 }
 
-TEST(StackCaptureHandleOrderTest, ClrRuntimeResumeFailureStopsCaptureAfterHandlesClose)
+TEST(StackCaptureHandleOrderTest, NetFxShutdownWhileClosingCanaryLeavesTargetOpen)
 {
-    using Event                   = HandleEvent;
-    auto  api                     = std::make_unique<CloseHandleTestApi>();
-    auto* observed                = api.get();
-    observed->resumeRuntimeResult = E_FAIL;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_EQ(2, observed->closeCalls);
-    EXPECT_EQ(2, observed->closesOnCaller);
-
-    const auto eventCount = observed->events.size();
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_EQ(eventCount, observed->events.size());
-
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
-}
-
-TEST(StackCaptureHandleOrderTest, ClrProbeTimeoutSkipsTargetAfterWorkerClosesHandle)
-{
-    using Event = HandleEvent;
-    CloseHandleFence fence;
-    auto             api           = std::make_unique<CloseHandleTestApi>();
-    auto*            observed      = api.get();
-    observed->fenceOnTargetSuspend = &fence;
-    observed->fencedTargetId       = 1;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_FALSE(context.cancellationRequested);
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
-
-    EXPECT_TRUE(observed->fenceParked);
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::Capture));
-    EXPECT_EQ(2, observed->closeCalls);
-    EXPECT_EQ(1, observed->closesOnCaller);
-    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-    EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget),
-              FindEventIndex(observed->events, Event::OpenTarget, 1));
-    EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget, 1),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
-}
-
-TEST(StackCaptureHandleOrderTest, ClrContextFailureClosesOnWorkerAfterResume)
-{
-    using Event                = HandleEvent;
-    auto  api                  = std::make_unique<CloseHandleTestApi>();
-    auto* observed             = api.get();
-    observed->contextFailureId = 1;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
-    ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
-
-    EXPECT_EQ(E_FAIL, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_FALSE(context.cancellationRequested);
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::Capture));
-    EXPECT_EQ(2, std::count(observed->events.begin(), observed->events.end(), Event::CloseProbeStarted));
-    EXPECT_EQ(2, std::count(observed->events.begin(), observed->events.end(), Event::ResumeTarget));
-    EXPECT_EQ(2, observed->closeCalls);
-    EXPECT_EQ(1, observed->closesOnCaller);
-    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
-    EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
-}
-
-TEST(StackCaptureHandleOrderTest, ClrWorkerCloseTimeoutResumesRuntimeAndBlocksNewTargets)
-{
-    using Event = HandleEvent;
-    CloseHandleFence probeFence;
     CloseHandleFence fence;
     ASSERT_TRUE(fence.ParkOwner());
-    auto  api                      = std::make_unique<CloseHandleTestApi>();
-    auto* observed                 = api.get();
-    observed->fenceOnActualClose   = &fence;
-    observed->fenceOnTargetSuspend = &probeFence;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+    auto  api                    = std::make_unique<CloseHandleTestApi>();
+    auto* observed               = api.get();
+    observed->fenceOnCanaryClose = &fence;
+    auto capturer                = MakeNetFxCapturer(std::move(api));
     ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
+    StackSnapshotCallbackContext context{};
 
     auto       capture = std::async(std::launch::async,
                                     [&]
                                     {
                                   observed->SetCallerThread();
-                                  const auto result = capturer->CaptureStacks({1, 2}, &context);
-                                  ProfilerStackCapture::StackSnapshotCallbackContext nextContext{};
-                                  return std::pair{result, capturer->CaptureStacks({3}, &nextContext)};
+                                  return capturer->CaptureStacks({1}, &context);
                                     });
-    const auto status  = capture.wait_for(std::chrono::seconds(2));
-    if (status != std::future_status::ready)
-    {
-        probeFence.ReleaseOwner();
-        fence.ReleaseOwner();
-    }
-    const auto [firstResult, nextResult] = capture.get();
-    EXPECT_EQ(std::future_status::ready, status);
-    EXPECT_EQ(S_FALSE, firstResult);
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_EQ(S_FALSE, nextResult);
-
-    // Release the hook only after the sampler returned and refused more work.
-    EXPECT_TRUE(fence.WaitForCloseAttempt());
+    const bool entered = fence.WaitForCloseAttempt();
+    const auto status  = capture.wait_for(1s);
+    const auto blocked = observed->Events();
+    auto       stop    = std::async(std::launch::async, [&] { capturer->RequestShutdown(); });
+    const auto stopped = stop.wait_for(1s);
     fence.ReleaseOwner();
-    capturer->RequestShutdown();
-    capturer->WaitForShutdown();
 
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::OpenTarget));
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::ResumeTarget));
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::ResumeRuntime));
-    EXPECT_EQ(1, observed->closeCalls);
+    ASSERT_TRUE(entered);
+    ASSERT_EQ(std::future_status::ready, stopped);
+    stop.get();
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_FALSE(context.cancellationRequested);
+    const auto canaryCloseStarted = FindEventIndex(blocked, Event::CloseCanaryStarted);
+    ASSERT_LT(canaryCloseStarted, blocked.size());
+    EXPECT_LT(FindEventIndex(blocked, Event::ResumeCanary), canaryCloseStarted);
+    EXPECT_LT(FindEventIndex(blocked, Event::ResumeTarget), canaryCloseStarted);
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseCanary));
+    ASSERT_TRUE(capturer->WaitForShutdown());
+
+    const auto events = observed->Events();
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::CloseCanary));
+    EXPECT_EQ(0, std::count(events.begin(), events.end(), Event::CloseTargetStarted));
+    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
     EXPECT_EQ(0, observed->closesOnCaller);
-    EXPECT_LT(FindEventIndex(observed->events, Event::ResumeRuntime),
-              FindEventIndex(observed->events, Event::CloseTarget));
 }
 
-TEST(StackCaptureHandleOrderTest, ClrFastPathClosesEachFallbackBeforeOpeningNextTarget)
+TEST(StackCaptureHandleOrderTest, NetFxPartialOpenClosesOnlyTheOpenedHandle)
 {
-    using Event = HandleEvent;
-    const std::vector<Event> expected{Event::SuspendRuntime,    Event::OpenProbe,         Event::CloseProbeStarted,
-                                      Event::CloseProbe,        Event::SeedlessDss,       Event::OpenTarget,
-                                      Event::SuspendTarget,     Event::GetContextTarget,  Event::OpenProbe,
-                                      Event::CloseProbeStarted, Event::CloseProbe,        Event::Capture,
-                                      Event::ResumeTarget,      Event::CloseTarget,       Event::SeedlessDss,
-                                      Event::OpenTarget,        Event::SuspendTarget,     Event::GetContextTarget,
-                                      Event::OpenProbe,         Event::CloseProbeStarted, Event::CloseProbe,
-                                      Event::Capture,           Event::ResumeTarget,      Event::CloseTarget,
-                                      Event::ResumeRuntime};
-    for (const HRESULT captureResult : {S_OK, E_FAIL})
+    auto  api               = std::make_unique<CloseHandleTestApi>();
+    auto* observed          = api.get();
+    observed->openFailureId = observed->CanaryId;
+    auto capturer           = MakeNetFxCapturer(std::move(api));
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    EXPECT_EQ(E_FAIL, capturer->CaptureStacks({1}, &context));
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    const std::vector<Event> expected{Event::OpenTarget, Event::OpenCanary, Event::CloseTargetStarted,
+                                      Event::CloseTarget};
+    EXPECT_EQ(expected, observed->Events());
+    EXPECT_EQ(0, observed->closesOnCaller);
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxSkipsExitedTargetsAtOpenSuspendAndContext)
+{
+    for (const int stage : {0, 1, 2})
     {
-        SCOPED_TRACE(captureResult);
-        auto  api               = std::make_unique<CloseHandleTestApi>();
-        auto* observed          = api.get();
-        observed->captureResult = captureResult;
-        auto runtime =
-            std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                      observed->Operations());
-        auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+        SCOPED_TRACE(stage);
+        const std::unordered_set<ThreadID> threads{1, 2, 3};
+        const auto                         exited   = static_cast<DWORD>(*std::next(threads.begin()));
+        auto                               api      = std::make_unique<CloseHandleTestApi>();
+        auto*                              observed = api.get();
+        if (stage == 0)
+        {
+            observed->openFailureId    = exited;
+            observed->openFailureError = ERROR_INVALID_PARAMETER;
+        }
+        else if (stage == 1)
+        {
+            observed->exitOnSuspendId = exited;
+        }
+        else
+        {
+            observed->exitOnContextId = exited;
+        }
+        auto capturer = MakeNetFxCapturer(std::move(api));
         ASSERT_TRUE(capturer->IsReady());
-        ProfilerStackCapture::StackSnapshotCallbackContext context{};
+        StackSnapshotCallbackContext context{};
 
-        EXPECT_EQ(captureResult, capturer->CaptureStacks({1, 2}, &context));
-        capturer->RequestShutdown();
-        capturer->WaitForShutdown();
+        EXPECT_EQ(S_OK, capturer->CaptureStacks(threads, &context));
+        EXPECT_FALSE(context.cancellationRequested);
+        EXPECT_FALSE(context.endCohortRequested);
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
 
-        EXPECT_EQ(expected, observed->events);
-        EXPECT_EQ(2, observed->closeCalls);
-        EXPECT_EQ(2, observed->closesOnCaller);
+        const auto events = observed->Events();
+        EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::Capture));
+        EXPECT_EQ(0, observed->closesOnCaller);
         EXPECT_EQ(0, observed->closeWhileThreadSuspended);
     }
 }
 
-TEST(StackCaptureHandleOrderTest, ClrFallbackExceptionDiscardsCohortAndClosesHandleAfterResume)
+TEST(StackCaptureHandleOrderTest, NetFxWithPicoDrainsEachPairBeforeSuspendingTheNextTarget)
 {
-    using Event              = HandleEvent;
-    auto  api                = std::make_unique<CloseHandleTestApi>();
-    auto* observed           = api.get();
-    observed->throwOnCapture = true;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(250),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+    auto  api      = std::make_unique<CloseHandleTestApi>();
+    auto* observed = api.get();
+    auto  capturer = MakeNetFxCapturer(std::move(api), 1s);
     ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
+    StackSnapshotCallbackContext context{};
 
-    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
-    EXPECT_TRUE(context.cancellationRequested);
-    EXPECT_TRUE(capturer->IsReady());
+    EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2, 3, 4, 5}, &context));
+    EXPECT_FALSE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
 
-    const std::vector<Event> expected{Event::SuspendRuntime,    Event::OpenProbe,        Event::CloseProbeStarted,
-                                      Event::CloseProbe,        Event::SeedlessDss,      Event::OpenTarget,
-                                      Event::SuspendTarget,     Event::GetContextTarget, Event::OpenProbe,
-                                      Event::CloseProbeStarted, Event::CloseProbe,       Event::Capture,
-                                      Event::ResumeTarget,      Event::CloseTarget,      Event::ResumeRuntime};
-    EXPECT_EQ(expected, observed->events);
-    EXPECT_EQ(1, observed->closeCalls);
+    const auto events = observed->Events();
+    EXPECT_EQ(5, std::count(events.begin(), events.end(), Event::OpenTarget));
+    EXPECT_EQ(5, std::count(events.begin(), events.end(), Event::Capture));
+    EXPECT_EQ(10, observed->closeCalls);
+    EXPECT_EQ(0, observed->closesOnCaller);
+    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
+    for (size_t target = 0; target < 4; ++target)
+    {
+        EXPECT_LT(FindEventIndex(events, Event::ResumeTarget, target),
+                  FindEventIndex(events, Event::CloseCanaryStarted, target));
+        EXPECT_LT(FindEventIndex(events, Event::CloseTarget, target),
+                  FindEventIndex(events, Event::SuspendTarget, target + 1));
+    }
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxBlockedCleanupEndsCohortBeforeSuspendingAnotherTarget)
+{
+    CloseHandleFence fence;
+    ASSERT_TRUE(fence.ParkOwner());
+    auto  api                    = std::make_unique<CloseHandleTestApi>();
+    auto* observed               = api.get();
+    observed->fenceOnCanaryClose = &fence;
+    auto capturer                = MakeNetFxCapturer(std::move(api), 250ms);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture = std::async(std::launch::async, [&] { return capturer->CaptureStacks({1, 2}, &context); });
+    const bool entered = fence.WaitForCloseAttempt();
+    const auto status  = capture.wait_for(1s);
+    const auto blocked = observed->Events();
+    fence.ReleaseOwner();
+
+    ASSERT_TRUE(entered);
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_TRUE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::SuspendTarget));
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::Capture));
+    EXPECT_LT(FindEventIndex(blocked, Event::ResumeTarget), FindEventIndex(blocked, Event::CloseCanaryStarted));
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTargetStarted));
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    EXPECT_EQ(2, observed->closeCalls);
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxContinuesAfterSecondCloseUnblocksBeforeDeadline)
+{
+    CloseHandleFence targetClose;
+    CloseHandleFence canaryClose;
+    ASSERT_TRUE(targetClose.ParkOwner());
+    auto  api                    = std::make_unique<CloseHandleTestApi>();
+    auto* observed               = api.get();
+    observed->fenceOnActualClose = &targetClose;
+    observed->fenceOnCanaryClose = &canaryClose;
+    auto capturer                = MakeNetFxCapturer(std::move(api), 2s);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture = std::async(std::launch::async,
+                                    [&]
+                                    {
+                                  observed->SetCallerThread();
+                                  return capturer->CaptureStacks({1, 2}, &context);
+                                    });
+    const bool entered = targetClose.WaitForCloseAttempt();
+    const auto waiting = capture.wait_for(50ms);
+    const auto blocked = observed->Events();
+    targetClose.ReleaseOwner();
+
+    ASSERT_TRUE(entered);
+    EXPECT_EQ(std::future_status::timeout, waiting);
+    ASSERT_EQ(std::future_status::ready, capture.wait_for(1s));
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_FALSE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_LT(FindEventIndex(blocked, Event::CloseCanary), FindEventIndex(blocked, Event::CloseTargetStarted));
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTarget));
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::OpenTarget));
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::SuspendTarget));
+
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    const auto events = observed->Events();
+    EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::Capture));
+    EXPECT_LT(FindEventIndex(events, Event::CloseTarget), FindEventIndex(events, Event::SuspendTarget, 1));
+    EXPECT_EQ(4, observed->closeCalls);
+    EXPECT_EQ(0, observed->closesOnCaller);
     EXPECT_EQ(0, observed->closeWhileThreadSuspended);
 }
 
-TEST(StackCaptureHandleOrderTest, ClrClosesExitedTargetUnderRuntimeClearance)
+TEST(StackCaptureHandleOrderTest, NetFxWithoutPicoClosesAfterEachResumeAndKeepsSampling)
 {
-    using Event               = HandleEvent;
-    auto  api                 = std::make_unique<CloseHandleTestApi>();
-    auto* observed            = api.get();
-    observed->exitOnSuspendId = 1;
-    auto runtime  = std::make_unique<ProfilerStackCapture::ClrRuntimeCapture>(observed, std::chrono::milliseconds(50),
-                                                                              observed->Operations());
-    auto capturer = ProfilerStackCapture::CreateStackCapturer(std::move(api), std::move(runtime));
+    auto  api            = std::make_unique<CloseHandleTestApi>();
+    auto* observed       = api.get();
+    observed->picoLoaded = false;
+    auto capturer        = MakeNetFxCapturer(std::move(api), 1s);
     ASSERT_TRUE(capturer->IsReady());
-    ProfilerStackCapture::StackSnapshotCallbackContext context{};
+    StackSnapshotCallbackContext context{};
 
-    EXPECT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+    EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2, 3, 4, 5}, &context));
+    EXPECT_FALSE(context.endCohortRequested);
     EXPECT_FALSE(context.cancellationRequested);
-    EXPECT_EQ(1, std::count(observed->events.begin(), observed->events.end(), Event::CloseProbeStarted));
-    EXPECT_EQ(0, std::count(observed->events.begin(), observed->events.end(), Event::ResumeTarget));
-    EXPECT_EQ(1, observed->closesOnCaller);
-    EXPECT_LT(FindEventIndex(observed->events, Event::CloseTarget),
-              FindEventIndex(observed->events, Event::ResumeRuntime));
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+
+    const auto events = observed->Events();
+    EXPECT_EQ(5, std::count(events.begin(), events.end(), Event::Capture));
+    EXPECT_EQ(10, observed->closesOnCaller);
+    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
+    EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::CloseCanary));
+    EXPECT_LT(FindEventIndex(events, Event::CloseTarget), FindEventIndex(events, Event::SuspendTarget, 1));
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxCanaryContextTimeoutResumesBothBeforeWorkerReturns)
+{
+    for (const bool resumeFails : {false, true})
+    {
+        SCOPED_TRACE(resumeFails);
+        CloseHandleFence fence;
+        ASSERT_TRUE(fence.ParkOwner());
+        auto  api                = std::make_unique<CloseHandleTestApi>();
+        auto* observed           = api.get();
+        observed->picoLoaded     = false;
+        observed->fenceOnContext = &fence;
+        observed->contextFenceId = observed->CanaryId;
+        if (resumeFails)
+            observed->canaryResumeResult = static_cast<DWORD>(-1);
+        auto capturer = MakeNetFxCapturer(std::move(api), 100ms);
+        ASSERT_TRUE(capturer->IsReady());
+        StackSnapshotCallbackContext context{};
+
+        auto       capture = std::async(std::launch::async,
+                                        [&]
+                                        {
+                                      observed->SetCallerThread();
+                                      return capturer->CaptureStacks({1}, &context);
+                                        });
+        const bool entered = fence.WaitForCloseAttempt();
+        const auto status  = capture.wait_for(1s);
+        const auto blocked = observed->Events();
+        fence.ReleaseOwner();
+
+        ASSERT_TRUE(entered);
+        ASSERT_EQ(std::future_status::ready, status);
+        EXPECT_EQ(resumeFails ? S_FALSE : S_OK, capture.get());
+        EXPECT_EQ(resumeFails, context.cancellationRequested);
+        EXPECT_LT(FindEventIndex(blocked, Event::ResumeCanary), FindEventIndex(blocked, Event::ResumeTarget));
+        EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTarget));
+
+        if (resumeFails)
+            EXPECT_FALSE(capturer->WaitForShutdown());
+        else
+            ASSERT_TRUE(capturer->WaitForCaptureReady());
+        const auto events = observed->Events();
+        EXPECT_EQ(0, std::count(events.begin(), events.end(), Event::OpenProbe));
+        EXPECT_EQ(0, std::count(events.begin(), events.end(), Event::Capture));
+        EXPECT_EQ(resumeFails ? 0 : 2, observed->closeCalls);
+        EXPECT_EQ(0, observed->closesOnCaller);
+    }
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxCloseFailureStopsFutureCapture)
+{
+    for (const bool picoLoaded : {false, true})
+    {
+        SCOPED_TRACE(picoLoaded);
+        auto  api                   = std::make_unique<CloseHandleTestApi>();
+        auto* observed              = api.get();
+        observed->picoLoaded        = picoLoaded;
+        observed->actualCloseResult = FALSE;
+        auto capturer               = MakeNetFxCapturer(std::move(api));
+        ASSERT_TRUE(capturer->IsReady());
+        StackSnapshotCallbackContext context{};
+
+        capturer->CaptureStacks({1}, &context);
+        EXPECT_FALSE(capturer->WaitForCaptureReady());
+        const auto events = observed->Events();
+        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({2}, &context));
+        EXPECT_EQ(events, observed->Events());
+        EXPECT_EQ(1, observed->closeCalls);
+        EXPECT_EQ(picoLoaded ? 0 : 1, observed->closesOnCaller);
+    }
+}
+
+TEST(StackCaptureHandleOrderTest, NetFxCaptureExceptionResumesAndDiscardsCohort)
+{
+    auto  api                = std::make_unique<CloseHandleTestApi>();
+    auto* observed           = api.get();
+    observed->throwOnCapture = true;
+    auto capturer            = MakeNetFxCapturer(std::move(api));
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1, 2}, &context));
+    EXPECT_TRUE(context.cancellationRequested);
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    const auto events = observed->Events();
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::Capture));
+    EXPECT_EQ(2, observed->closeCalls);
+    EXPECT_EQ(0, observed->closeWhileThreadSuspended);
+}
+
+#if defined(_M_AMD64)
+TEST(StackCaptureHandleOrderTest, NetFxCloseProbeTimeoutEndsCohortBeforeCleanup)
+{
+    CloseHandleFence fence;
+    ASSERT_TRUE(fence.ParkOwner());
+    auto  api                      = std::make_unique<CloseHandleTestApi>();
+    auto* observed                 = api.get();
+    observed->failCloseProbeNumber = 2;
+    observed->fenceOnAnyProbe      = &fence;
+    auto capturer                  = MakeNetFxCapturer(std::move(api), 250ms);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture = std::async(std::launch::async, [&] { return capturer->CaptureStacks({1, 2, 3}, &context); });
+    const bool entered = fence.WaitForCloseAttempt();
+    const auto status  = capture.wait_for(1s);
+    const auto blocked = observed->Events();
+    fence.ReleaseOwner();
+
+    ASSERT_TRUE(entered);
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_TRUE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_EQ(2, std::count(blocked.begin(), blocked.end(), Event::SuspendTarget));
+    EXPECT_EQ(2, std::count(blocked.begin(), blocked.end(), Event::ResumeTarget));
+    EXPECT_EQ(2, std::count(blocked.begin(), blocked.end(), Event::ResumeCanary));
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::Capture));
+    EXPECT_EQ(1, std::count(blocked.begin(), blocked.end(), Event::CloseTarget));
+    EXPECT_LT(FindEventIndex(blocked, Event::CloseTarget), FindEventIndex(blocked, Event::SuspendTarget, 1));
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    EXPECT_EQ(4, observed->closeCalls);
+}
+
+TEST(StackCaptureHandleOrderTest, ClrAlwaysProbesRuntimeAndFallbackAndResumesOnlyOnce)
+{
+    for (const DWORD resumeResult : {0u, 1u, 2u})
+    {
+        SCOPED_TRACE(resumeResult);
+        auto  api                    = std::make_unique<CloseHandleTestApi>();
+        auto* observed               = api.get();
+        observed->targetResumeResult = resumeResult;
+        auto capturer                = MakeClrCapturer(std::move(api));
+        ASSERT_TRUE(capturer->IsReady());
+        StackSnapshotCallbackContext context{};
+
+        EXPECT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+        EXPECT_FALSE(context.cancellationRequested);
+        ASSERT_TRUE(capturer->WaitForCaptureReady());
+
+        const auto events = observed->Events();
+        EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::OpenProbe));
+        EXPECT_LT(FindEventIndex(events, Event::SuspendRuntime), FindEventIndex(events, Event::OpenProbe));
+        EXPECT_LT(FindEventIndex(events, Event::GetContextTarget), FindEventIndex(events, Event::OpenProbe, 1));
+        EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::ResumeTarget));
+        EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::ResumeRuntime));
+        EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::CloseTarget));
+        EXPECT_EQ(0, observed->closesOnCaller);
+    }
+}
+
+TEST(StackCaptureHandleOrderTest, ClrRuntimeProbeTimeoutUnwindsCohortGuard)
+{
+    CloseHandleFence fence;
+    auto             api            = std::make_unique<CloseHandleTestApi>();
+    auto*            observed       = api.get();
+    observed->fenceOnRuntimeSuspend = &fence;
+    auto capturer                   = MakeClrCapturer(std::move(api), 100ms);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture = std::async(std::launch::async, [&] { return capturer->CaptureStacks({1}, &context); });
+    const auto status  = capture.wait_for(1s);
+    if (status != std::future_status::ready)
+        fence.ReleaseOwner();
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(E_FAIL, capture.get());
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    const auto events = observed->Events();
+    EXPECT_LT(FindEventIndex(events, Event::CloseProbeStarted), FindEventIndex(events, Event::ResumeRuntime));
+    EXPECT_LT(FindEventIndex(events, Event::ResumeRuntime), FindEventIndex(events, Event::CloseProbe));
+    EXPECT_EQ(events.size(), FindEventIndex(events, Event::SeedlessDss));
+}
+
+TEST(StackCaptureHandleOrderTest, ClrFallbackTimeoutEndsCohortAndKeepsEarlierFrames)
+{
+    CloseHandleFence fence;
+    auto             api           = std::make_unique<CloseHandleTestApi>();
+    auto*            observed      = api.get();
+    observed->seedlessSuccesses    = 1;
+    observed->fenceOnTargetSuspend = &fence;
+    auto capturer                  = MakeClrCapturer(std::move(api), 100ms);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+    unsigned                     frames = 0;
+    context.callback                    = [&](StackSnapshotCallbackContext*)
+    {
+        ++frames;
+        return S_OK;
+    };
+
+    auto       capture = std::async(std::launch::async, [&] { return capturer->CaptureStacks({1, 2, 3}, &context); });
+    const auto status  = capture.wait_for(1s);
+    if (status != std::future_status::ready)
+        fence.ReleaseOwner();
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_EQ(1u, frames);
+    EXPECT_TRUE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+
+    const auto events = observed->Events();
+    EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::SeedlessDss));
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::OpenTarget));
+    EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::ResumeRuntime));
+    EXPECT_EQ(1, observed->closeCalls);
+}
+
+TEST(StackCaptureHandleOrderTest, ClrWithoutPicoDefersTimedOutFallbackCloseUntilRuntimeResumes)
+{
+    CloseHandleFence contextRead;
+    CloseHandleFence runtimeResume;
+    CloseHandleFence targetClose;
+    ASSERT_TRUE(contextRead.ParkOwner());
+    ASSERT_TRUE(runtimeResume.ParkOwner());
+    auto  api                      = std::make_unique<CloseHandleTestApi>();
+    auto* observed                 = api.get();
+    observed->picoLoaded           = false;
+    observed->fenceOnContext       = &contextRead;
+    observed->fenceOnRuntimeResume = &runtimeResume;
+    observed->fenceOnActualClose   = &targetClose;
+    auto capturer                  = MakeClrCapturer(std::move(api), 100ms);
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture         = std::async(std::launch::async,
+                                            [&]
+                                            {
+                                  observed->SetCallerThread();
+                                  return capturer->CaptureStacks({1}, &context);
+                                            });
+    const bool readingContext  = contextRead.WaitForCloseAttempt();
+    const bool resumingRuntime = runtimeResume.WaitForCloseAttempt();
+    const auto blocked         = observed->Events();
+    contextRead.ReleaseOwner();
+    const bool closedEarly = targetClose.WaitForCloseAttempt(50ms);
+    runtimeResume.ReleaseOwner();
+
+    ASSERT_TRUE(readingContext);
+    ASSERT_TRUE(resumingRuntime);
+    EXPECT_FALSE(closedEarly);
+    ASSERT_EQ(std::future_status::ready, capture.wait_for(1s));
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_TRUE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_LT(FindEventIndex(blocked, Event::GetContextTarget), FindEventIndex(blocked, Event::ResumeTarget));
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTargetStarted));
+
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    const auto events = observed->Events();
+    EXPECT_EQ(0, std::count(events.begin(), events.end(), Event::OpenProbe));
+    EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::ResumeRuntime));
+    EXPECT_LT(FindEventIndex(events, Event::ResumeRuntime), FindEventIndex(events, Event::CloseTargetStarted));
+    EXPECT_EQ(1, observed->closeCalls);
+    EXPECT_EQ(0, observed->closesOnCaller);
+}
+
+TEST(StackCaptureHandleOrderTest, ClrFinishesBothFallbacksBeforeWorkerCloseCanBlock)
+{
+    CloseHandleFence fence;
+    ASSERT_TRUE(fence.ParkOwner());
+    auto  api                    = std::make_unique<CloseHandleTestApi>();
+    auto* observed               = api.get();
+    observed->targetResumeResult = 2;
+    observed->fenceOnActualClose = &fence;
+    auto capturer                = MakeClrCapturer(std::move(api));
+    ASSERT_TRUE(capturer->IsReady());
+    StackSnapshotCallbackContext context{};
+
+    auto       capture = std::async(std::launch::async,
+                                    [&]
+                                    {
+                                  observed->SetCallerThread();
+                                  return capturer->CaptureStacks({1, 2}, &context);
+                                    });
+    const bool entered = fence.WaitForCloseAttempt();
+    const auto status  = capture.wait_for(1s);
+    const auto blocked = observed->Events();
+    fence.ReleaseOwner();
+
+    ASSERT_TRUE(entered);
+    ASSERT_EQ(std::future_status::ready, status);
+    EXPECT_EQ(S_OK, capture.get());
+    EXPECT_FALSE(context.endCohortRequested);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_EQ(2, std::count(blocked.begin(), blocked.end(), Event::OpenTarget));
+    EXPECT_EQ(2, std::count(blocked.begin(), blocked.end(), Event::Capture));
+    EXPECT_LT(FindEventIndex(blocked, Event::ResumeTarget, 1), FindEventIndex(blocked, Event::ResumeRuntime));
+    EXPECT_EQ(blocked.size(), FindEventIndex(blocked, Event::CloseTarget));
+    ASSERT_TRUE(capturer->WaitForCaptureReady());
+    EXPECT_EQ(2, observed->closeCalls);
+    EXPECT_EQ(0, observed->closesOnCaller);
+}
+
+TEST(StackCaptureHandleOrderTest, ClrResumeFailureStopsCapture)
+{
+    for (const bool runtimeFailure : {false, true})
+    {
+        SCOPED_TRACE(runtimeFailure);
+        auto  api      = std::make_unique<CloseHandleTestApi>();
+        auto* observed = api.get();
+        if (runtimeFailure)
+            observed->resumeRuntimeResult = E_FAIL;
+        else
+            observed->targetResumeResult = static_cast<DWORD>(-1);
+        auto capturer = MakeClrCapturer(std::move(api));
+        ASSERT_TRUE(capturer->IsReady());
+        StackSnapshotCallbackContext context{};
+
+        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({1}, &context));
+        EXPECT_TRUE(context.cancellationRequested);
+        EXPECT_FALSE(capturer->WaitForShutdown());
+        const auto events = observed->Events();
+        EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::ResumeRuntime));
+        EXPECT_EQ(events.size(), FindEventIndex(events, Event::CloseTarget));
+        EXPECT_EQ(S_FALSE, capturer->CaptureStacks({2}, &context));
+        EXPECT_EQ(events, observed->Events());
+    }
 }
 #endif
 
 TEST(StackWalkGuardTest, RequestShutdownWakesAwaitBeforeTheProbeWorkerFinishes)
 {
     BlockingProfilerApi                  profilerApi;
-    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1), std::chrono::seconds(5));
+    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(5));
 
-    ASSERT_TRUE(guard.ScheduleDssProbe(1));
+    ASSERT_TRUE(guard.WaitForInitialization());
+    ASSERT_TRUE(guard.PostDssProbe(1));
     auto verdict = std::async(std::launch::async, [&] { return guard.AwaitProbeResult(); });
     profilerApi.WaitUntilProbeStarts();
 
@@ -1610,79 +1693,163 @@ TEST(StackWalkGuardTest, RequestShutdownWakesAwaitBeforeTheProbeWorkerFinishes)
     EXPECT_EQ(ProfilerStackCapture::StackWalkGuard::ProbeResult::Stopping, verdict.get());
 }
 
-TEST(StackWalkGuardTest, ShutdownStillJoinsAnInFlightClrProbe)
+TEST(StackWalkGuardTest, ShutdownWaitsForInFlightClrProbeEvenAfterFailedResume)
 {
     using Guard = ProfilerStackCapture::StackWalkGuard;
-    BlockingProfilerApi profilerApi;
-    auto                guard = std::make_unique<Guard>(&profilerApi, std::chrono::seconds(1), std::chrono::seconds(5));
+    for (const bool resumeFailed : {false, true})
+    {
+        SCOPED_TRACE(resumeFailed);
+        BlockingProfilerApi profilerApi;
+        auto                guard = std::make_unique<Guard>(&profilerApi, std::chrono::seconds(5));
 
-    ASSERT_TRUE(guard->ScheduleDssProbe(1));
-    profilerApi.WaitUntilProbeStarts();
+        ASSERT_TRUE(guard->WaitForInitialization());
+        ASSERT_TRUE(guard->PostDssProbe(1));
+        profilerApi.WaitUntilProbeStarts();
 
-    auto shutdown = std::async(std::launch::async,
-                               [&guard]
-                               {
-                                   guard->RequestShutdown();
-                                   return Guard::WaitForShutdown(guard, 0);
-                               });
-    EXPECT_EQ(std::future_status::timeout, shutdown.wait_for(std::chrono::milliseconds(20)));
+        if (resumeFailed)
+            guard->StopAfterResumeFailure();
+        else
+            guard->RequestShutdown();
 
-    profilerApi.Release();
-    ASSERT_EQ(std::future_status::ready, shutdown.wait_for(std::chrono::seconds(1)));
-    EXPECT_TRUE(shutdown.get());
+        auto* retained = guard.get();
+        auto  shutdown = std::async(std::launch::async, [&guard] { return Guard::WaitForShutdown(guard, 0); });
+        EXPECT_EQ(std::future_status::timeout, shutdown.wait_for(std::chrono::milliseconds(20)));
+
+        profilerApi.Release();
+        ASSERT_EQ(std::future_status::ready, shutdown.wait_for(std::chrono::seconds(1)));
+        EXPECT_EQ(!resumeFailed, shutdown.get());
+        EXPECT_EQ(resumeFailed, guard == nullptr);
+        if (!guard)
+            guard.reset(retained);
+    }
 }
 
-TEST(ThreadCaptureStateTest, PostsAfterResumeWhileUnwinding)
+TEST(RequestGuardTest, WorkerCloseIsReleasedOnlyAfterExceptionUnwindsTheSuspension)
 {
-    using namespace ProfilerStackCapture;
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    CloseHandleTestApi api;
+    Guard              worker(&api, 1s, api.Operations());
+    ASSERT_TRUE(worker.WaitForInitialization());
+    ASSERT_TRUE(worker.BeginCohort());
+    try
+    {
+        RequestGuard request(worker);
+        ASSERT_TRUE(request);
+        HANDLE handle = nullptr;
+        ASSERT_EQ(S_OK, request.Open(1, handle));
+        const auto            operations = api.Operations();
+        ThreadSuspensionGuard suspension(handle, operations, request.SuspensionState());
+        ASSERT_TRUE(suspension);
+        throw std::runtime_error("Test unwind");
+    }
+    catch (const std::runtime_error&)
+    {
+    }
+
+    const auto pendingEvents = api.Events();
+    EXPECT_EQ(pendingEvents.size(), FindEventIndex(pendingEvents, Event::CloseTarget));
+    worker.EndCohort();
+    ASSERT_TRUE(worker.WaitForCaptureReady());
+    const auto events = api.Events();
+    EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::CloseTarget));
+    EXPECT_EQ(0, api.closesOnCaller);
+    EXPECT_EQ(0, api.closeWhileThreadSuspended);
+}
+
+TEST(StackWalkGuardTest, ShutdownRetainsContextCallAfterSamplerReturns)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
     CloseHandleFence fence;
     ASSERT_TRUE(fence.ParkOwner());
     CloseHandleTestApi api;
-    api.failProbeOpen         = true;
-    api.actualCloseResult     = FALSE;
-    api.fenceOnActualClose    = &fence;
-    const auto     operations = api.Operations();
-    StackWalkGuard worker(&api, std::chrono::seconds(1), std::chrono::seconds(5), operations);
-    ASSERT_TRUE(worker.WaitForInitialization());
-    ThreadCaptureHandle handle(1, operations);
-    ASSERT_EQ(S_OK, handle.Status());
-
-    ThreadCaptureState state;
-    auto               capture =
+    api.fenceOnContext = &fence;
+    auto worker        = std::make_unique<Guard>(&api, 100ms, api.Operations());
+    ASSERT_TRUE(worker->WaitForInitialization());
+    ASSERT_TRUE(worker->BeginCohort());
+    auto sampler =
         std::async(std::launch::async,
                    [&]
                    {
-                       try
-                       {
-                           ThreadSuspensionGuard target(handle, state);
-                           EXPECT_TRUE(static_cast<bool>(target));
-                           EXPECT_FALSE(worker.ProbeCloseHandle(state));
-                           throw std::runtime_error("Capture failed after the CloseHandle probe");
-                       }
-                       catch (const std::runtime_error&)
-                       {
-                           return SettleThreadHandles(state, worker, handle) == ThreadHandleCleanupResult::Posted;
-                       }
+                       RequestGuard request(*worker);
+                       HANDLE       handle = nullptr;
+                       if (!request || request.Open(1, handle) != S_OK)
+                           return Guard::ProbeResult::Failed;
+                       const auto            operations = api.Operations();
+                       ThreadSuspensionGuard suspension(handle, operations, request.SuspensionState());
+                       if (!suspension)
+                           return Guard::ProbeResult::Failed;
+                       CONTEXT context{};
+                       return worker->PostThreadPreparation(request.BorrowHandles(), context, (CaptureDeadline::max)())
+                                  ? worker->AwaitProbeResult()
+                                  : Guard::ProbeResult::Failed;
                    });
-    const auto captureStatus = capture.wait_for(std::chrono::seconds(1));
-    if (captureStatus != std::future_status::ready)
-        fence.ReleaseOwner();
-    if (!capture.get())
-    {
-        fence.ReleaseOwner();
-        FAIL() << "The worker declined the close request.";
-    }
 
-    EXPECT_EQ(std::future_status::ready, captureStatus);
-    EXPECT_EQ(CloseDisposition::Worker, state.Disposition());
-    EXPECT_FALSE(static_cast<bool>(handle));
-    EXPECT_EQ(E_FAIL, handle.Status());
-    EXPECT_TRUE(fence.WaitForCloseAttempt());
+    const bool entered       = fence.WaitForCloseAttempt();
+    const auto samplerStatus = sampler.wait_for(1s);
+    if (samplerStatus != std::future_status::ready)
+        fence.ReleaseOwner();
+    ASSERT_EQ(std::future_status::ready, samplerStatus);
+    EXPECT_EQ(Guard::ProbeResult::ContextTimeout, sampler.get());
+
+    auto* retained = worker.get();
+    worker->RequestShutdown();
+    auto       shutdown       = std::async(std::launch::async, [&] { return Guard::WaitForShutdown(worker, 25); });
+    const auto shutdownStatus = shutdown.wait_for(1s);
     fence.ReleaseOwner();
-    EXPECT_EQ(StackWalkGuard::CloseResult::Failed, worker.WaitForClose());
-    EXPECT_EQ(0, api.closeWhileThreadSuspended);
-    EXPECT_TRUE(worker.HasCloseFailed());
-    EXPECT_FALSE(worker.WaitForCaptureReady());
+    EXPECT_EQ(std::future_status::ready, shutdownStatus);
+    const bool joined = shutdown.get();
+    if (!worker)
+        worker.reset(retained);
+    worker->WaitForShutdown();
+
+    EXPECT_TRUE(entered);
+    EXPECT_FALSE(joined);
+    const auto events = api.Events();
+    EXPECT_EQ(1, std::count(events.begin(), events.end(), Event::ResumeTarget));
+    EXPECT_EQ(0, std::count(events.begin(), events.end(), Event::OpenProbe));
+    EXPECT_EQ(0, api.closeCalls);
+}
+
+TEST(StackWalkGuardTest, ShutdownRetainsWorkerBlockedClosingSecondHandle)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    CloseHandleFence targetFence;
+    CloseHandleFence canaryFence;
+    ASSERT_TRUE(targetFence.ParkOwner());
+    CloseHandleTestApi api;
+    api.fenceOnCanaryClose = &canaryFence;
+    api.fenceOnActualClose = &targetFence;
+    auto worker            = std::make_unique<Guard>(&api, 1s, api.Operations());
+    ASSERT_TRUE(worker->WaitForInitialization());
+    ASSERT_TRUE(worker->BeginCohort());
+    {
+        RequestGuard request(*worker, /*includeCanary=*/true);
+        ASSERT_TRUE(request);
+        HANDLE target = nullptr;
+        HANDLE canary = nullptr;
+        ASSERT_EQ(S_OK, request.Open(1, target));
+        ASSERT_EQ(S_OK, request.Open(api.CanaryId, canary, true));
+    }
+    worker->EndCohort();
+
+    const bool entered  = targetFence.WaitForCloseAttempt();
+    auto*      retained = worker.get();
+    worker->RequestShutdown();
+    auto       shutdown       = std::async(std::launch::async, [&] { return Guard::WaitForShutdown(worker, 25); });
+    const auto shutdownStatus = shutdown.wait_for(1s);
+    targetFence.ReleaseOwner();
+    EXPECT_EQ(std::future_status::ready, shutdownStatus);
+    const bool joined = shutdown.get();
+    if (!worker)
+        worker.reset(retained);
+    worker->WaitForShutdown();
+
+    EXPECT_TRUE(entered);
+    EXPECT_FALSE(joined);
+    const auto events = api.Events();
+    EXPECT_LT(FindEventIndex(events, Event::CloseCanary), FindEventIndex(events, Event::CloseTarget));
+    EXPECT_EQ(2, api.closeCalls);
+    EXPECT_EQ(0, api.closesOnCaller);
 }
 
 TEST(StackWalkGuardTest, ShutdownRetainsBlockedCloseHandleProbeAfterTimeout)
@@ -1692,9 +1859,9 @@ TEST(StackWalkGuardTest, ShutdownRetainsBlockedCloseHandleProbeAfterTimeout)
     ASSERT_TRUE(fence.ParkOwner());
     CloseHandleTestApi api;
     api.fenceOnAnyProbe = &fence;
-    auto guard = std::make_unique<Guard>(&api, std::chrono::seconds(1), std::chrono::seconds(1), api.Operations());
+    auto guard          = std::make_unique<Guard>(&api, std::chrono::seconds(1), api.Operations());
     ASSERT_TRUE(guard->WaitForInitialization());
-    ASSERT_TRUE(guard->ScheduleCloseHandleProbe());
+    ASSERT_TRUE(guard->PostCloseHandleProbe());
     if (!fence.WaitForCloseAttempt())
     {
         fence.ReleaseOwner();
@@ -1720,13 +1887,61 @@ TEST(StackWalkGuardTest, ShutdownRetainsBlockedCloseHandleProbeAfterTimeout)
 TEST(StackWalkGuardTest, TimedOutScheduledRequestIsNotRevivedByWorker)
 {
     BlockingProfilerApi                  profilerApi;
-    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1), std::chrono::milliseconds(0));
+    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::milliseconds(0));
     ProfilerStackCapture::StackWalkGuardTestPeer::ParkWorker(guard);
 
-    ASSERT_TRUE(guard.ScheduleDssProbe());
+    ASSERT_TRUE(guard.PostDssProbe());
     EXPECT_EQ(ProfilerStackCapture::StackWalkGuard::ProbeResult::Failed, guard.AwaitProbeResult());
     EXPECT_EQ(ProfilerStackCapture::StackWalkGuard::ProbeResult::Failed,
               ProfilerStackCapture::StackWalkGuardTestPeer::RunWorkerUntilIdle(guard));
+}
+
+TEST(StackWalkGuardTest, AbandonmentAfterClaimSkipsHeapGate)
+{
+    BlockingProfilerApi profilerApi;
+    StackWalkGuard      guard(&profilerApi, 0ms);
+    StackWalkGuardTestPeer::ParkWorker(guard);
+
+    ASSERT_TRUE(guard.PostDssProbe());
+    StackWalkGuardTestPeer::AbandonClaimedProbe(guard);
+}
+
+TEST(StackWalkGuardTest, FailedResumeRetainsPendingClosesAndWorkerHandle)
+{
+    CloseHandleTestApi api;
+    auto               guard = std::make_unique<StackWalkGuard>(&api, 1s, api.Operations());
+    ASSERT_TRUE(guard->WaitForInitialization());
+    ASSERT_TRUE(guard->BeginCohort());
+
+    HANDLE released = nullptr;
+    for (const DWORD osThreadId : {1u, 2u})
+    {
+        if (osThreadId == 2)
+            api.targetResumeResult = static_cast<DWORD>(-1);
+        {
+            RequestGuard request(*guard);
+            ASSERT_TRUE(request);
+            HANDLE handle = nullptr;
+            ASSERT_EQ(S_OK, request.Open(osThreadId, handle));
+            const auto            operations = api.Operations();
+            ThreadSuspensionGuard suspension(handle, operations, request.SuspensionState());
+            ASSERT_TRUE(suspension);
+            if (osThreadId == 1)
+                released = handle;
+        }
+        EXPECT_EQ(std::vector<HANDLE>{released}, StackWalkGuardTestPeer::PendingCloses(*guard));
+    }
+    guard->EndCohort();
+    ASSERT_TRUE(guard->HasFailed());
+    ASSERT_TRUE(StackWalkGuardTestPeer::WaitForWorkerExit(*guard));
+
+    auto* retained = guard.get();
+    EXPECT_FALSE(StackWalkGuard::WaitForShutdown(guard));
+    EXPECT_EQ(nullptr, guard);
+    if (!guard)
+        guard.reset(retained);
+    guard->WaitForShutdown(); // Test handles do not pass through the Pico hook.
+    EXPECT_EQ(0, api.closeCalls);
 }
 
 TEST(StackWalkGuardTest, TimedOutUnclaimedCloseProbeLeavesActualClosePending)
@@ -1734,16 +1949,21 @@ TEST(StackWalkGuardTest, TimedOutUnclaimedCloseProbeLeavesActualClosePending)
     using namespace ProfilerStackCapture;
     CloseHandleTestApi api;
     const auto         operations = api.Operations();
-    StackWalkGuard     worker(&api, std::chrono::seconds(1), std::chrono::milliseconds(0), operations);
+    StackWalkGuard     worker(&api, std::chrono::milliseconds(0), operations);
     ASSERT_TRUE(worker.WaitForInitialization());
     StackWalkGuardTestPeer::ParkWorker(worker);
+    ASSERT_TRUE(worker.BeginCohort());
 
-    ASSERT_TRUE(worker.ScheduleCloseHandleProbe());
-    EXPECT_EQ(StackWalkGuard::ProbeResult::Failed, worker.AwaitProbeResult());
-    ThreadCaptureHandle handle(1, operations);
-    ASSERT_TRUE(worker.PostClose(handle));
+    {
+        RequestGuard request(worker);
+        ASSERT_TRUE(request);
+        HANDLE handle = nullptr;
+        ASSERT_EQ(S_OK, request.Open(1, handle));
+        ASSERT_TRUE(worker.PostCloseHandleProbe());
+        EXPECT_EQ(StackWalkGuard::ProbeResult::Failed, worker.AwaitProbeResult());
+    }
+    worker.EndCohort();
     EXPECT_EQ(StackWalkGuard::ProbeResult::Failed, StackWalkGuardTestPeer::RunWorkerUntilIdle(worker));
-    EXPECT_EQ(StackWalkGuard::CloseResult::Closed, worker.WaitForClose());
     worker.RequestShutdown();
     worker.WaitForShutdown();
 
@@ -1760,11 +1980,11 @@ TEST(StackWalkGuardTest, FailedDisposableCloseStopsCapture)
         CloseHandleTestApi api;
         api.failProbeOpen    = failProbeOpen;
         api.probeCloseResult = FALSE;
-        Guard worker(&api, std::chrono::seconds(1), std::chrono::seconds(1), api.Operations());
+        Guard worker(&api, std::chrono::seconds(1), api.Operations());
         ASSERT_TRUE(worker.WaitForInitialization());
-
-        EXPECT_EQ(failProbeOpen ? Guard::ProbeResult::Failed : Guard::ProbeResult::Stopping, worker.ProbeCloseHandle());
-        EXPECT_EQ(!failProbeOpen, worker.HasCloseFailed());
+        ASSERT_TRUE(worker.PostCloseHandleProbe());
+        EXPECT_EQ(failProbeOpen ? Guard::ProbeResult::Failed : Guard::ProbeResult::Stopping, worker.AwaitProbeResult());
+        EXPECT_EQ(!failProbeOpen, worker.HasFailed());
         EXPECT_EQ(failProbeOpen, worker.WaitForCaptureReady());
     }
 }
@@ -1772,25 +1992,25 @@ TEST(StackWalkGuardTest, FailedDisposableCloseStopsCapture)
 TEST(StackWalkGuardTest, InitializationFailureIsReportedAndRejectsProbes)
 {
     BlockingProfilerApi                  profilerApi(E_FAIL);
-    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1), std::chrono::seconds(1));
+    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1));
 
     EXPECT_FALSE(guard.WaitForInitialization());
     EXPECT_FALSE(guard.IsIdle());
-    EXPECT_FALSE(guard.ScheduleDssProbe());
+    EXPECT_FALSE(guard.PostDssProbe());
 }
 
 #if defined(_M_AMD64)
 TEST(StackWalkGuardTest, SnapshotsRtlProbeContextBeforeScheduling)
 {
     BlockingProfilerApi                  profilerApi;
-    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1), std::chrono::seconds(1));
+    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1));
     ProfilerStackCapture::StackWalkGuardTestPeer::ParkWorker(guard);
 
     CONTEXT context{};
     context.Rip = 0x12345678;
     continuous_profiler::CapturedFrame frame{};
 
-    ASSERT_TRUE(guard.ScheduleRtlFrame0Probe(&context, &frame));
+    ASSERT_TRUE(guard.PostRtlFrame0Probe(context, frame));
 
     // The worker is parked, so changing caller-owned storage cannot race the
     // assertion. The request must already contain its own input snapshot.
@@ -1802,9 +2022,10 @@ TEST(StackWalkGuardTest, SnapshotsRtlProbeContextBeforeScheduling)
 TEST(StackWalkGuardTest, InitializesProfilerThreadBeforeAcceptingAProbe)
 {
     BlockingProfilerApi                  profilerApi;
-    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1), std::chrono::seconds(1));
+    ProfilerStackCapture::StackWalkGuard guard(&profilerApi, std::chrono::seconds(1));
 
-    ASSERT_TRUE(guard.ScheduleDssProbe());
+    ASSERT_TRUE(guard.WaitForInitialization());
+    ASSERT_TRUE(guard.PostDssProbe());
     EXPECT_EQ(ProfilerStackCapture::StackWalkGuard::ProbeResult::Success, guard.AwaitProbeResult());
     EXPECT_EQ(1, profilerApi.InitializeCalls());
 }

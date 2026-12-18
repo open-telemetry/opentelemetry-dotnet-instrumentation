@@ -92,9 +92,9 @@ public:
             {
                 // Phase 1: bring the runtime to a walkable state.
                 //   ClrRuntimeCapture  -> profiler-API SuspendRuntime
-                //   NetFxRuntimeCapture -> no-op (per-thread suspension done in CaptureStack)
-                RuntimeGuard runtimeGuard(runtime_.get());
-                if (!runtimeGuard.IsActive())
+                //   NetFxRuntimeCapture -> reserve worker for per-thread capture
+                CohortGuard cohort(*runtime_);
+                if (!cohort.IsActive())
                 {
                     trace::Logger::Error("[StackCaptureImpl] Runtime suspension failed.");
                     return E_FAIL;
@@ -103,6 +103,12 @@ public:
                 if (stopping_.load(std::memory_order_acquire))
                 {
                     return S_FALSE;
+                }
+                callbackContext->deadline           = cohort.Deadline();
+                callbackContext->endCohortRequested = false;
+                if (const auto status = runtime_->PrepareCohort(cohort.Deadline()); FAILED(status))
+                {
+                    return status;
                 }
 
                 // Phase 2: per-thread capture, delegated wholesale to the runtime.
@@ -113,6 +119,8 @@ public:
                     {
                         return S_FALSE;
                     }
+                    if (std::chrono::steady_clock::now() >= cohort.Deadline())
+                        break;
 
                     HRESULT frameHr = runtime_->CaptureStack(managedThreadId, callbackContext);
 
@@ -128,13 +136,8 @@ public:
                     {
                         captureResult = frameHr;
                     }
-                }
-
-                const HRESULT resumeResult = runtimeGuard.Resume();
-                if (FAILED(resumeResult))
-                {
-                    callbackContext->cancellationRequested = true;
-                    return E_ABORT;
+                    if (callbackContext->endCohortRequested || runtime_->IsTerminallyFaulted())
+                        break;
                 }
 
                 return SUCCEEDED(captureResult) ? S_OK : captureResult;
@@ -143,12 +146,14 @@ public:
         catch (const std::exception& ex)
         {
             callbackContext->cancellationRequested = true;
-            trace::Logger::Error("[StackCaptureImpl] Exception during CaptureStacks: ", ex.what());
+            if (!runtime_->IsTerminallyFaulted())
+                trace::Logger::Error("[StackCaptureImpl] Exception during CaptureStacks: ", ex.what());
         }
         catch (...)
         {
             callbackContext->cancellationRequested = true;
-            trace::Logger::Error("[StackCaptureImpl] Unknown exception during CaptureStacks.");
+            if (!runtime_->IsTerminallyFaulted())
+                trace::Logger::Error("[StackCaptureImpl] Unknown exception during CaptureStacks.");
         }
 
         if (runtime_->IsTerminallyFaulted())
@@ -161,7 +166,8 @@ public:
             return S_FALSE;
         }
 
-        return callbackContext->cancellationRequested ? S_FALSE : captureResult;
+        return callbackContext->cancellationRequested || stopping_.load(std::memory_order_acquire) ? S_FALSE
+                                                                                                   : captureResult;
     }
 
     bool WaitForCaptureReady() noexcept override

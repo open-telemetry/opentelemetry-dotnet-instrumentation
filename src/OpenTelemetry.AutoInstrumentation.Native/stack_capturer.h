@@ -61,8 +61,8 @@ public:
     virtual void RequestShutdown() noexcept = 0;
 
     /// <summary>
-    /// Waits for workers after RequestShutdown. Returns false if a blocked
-    /// CloseHandle probe must retain its state past shutdown.
+    /// Waits for workers that can still use CLR state after RequestShutdown.
+    /// Returns false if native thread handles must be retained past shutdown.
     /// </summary>
     virtual bool WaitForShutdown() noexcept = 0;
 

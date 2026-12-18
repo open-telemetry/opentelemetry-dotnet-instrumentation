@@ -7,10 +7,10 @@
 // Cross-platform CLR (.NET Core / .NET 5+) runtime capture.
 //
 // Suspension is global, driven by the profiler API (SuspendRuntime /
-// ResumeRuntime). On Windows x64, captures run a CloseHandle probe after
-// runtime suspension. Each fallback handle closes after its ThreadSuspensionGuard
-// unwinds, before the next target opens. A failed probe hands cleanup to
-// the worker so the sampler can still unwind the runtime if the close stalls.
+// ResumeRuntime). On Windows x64 the worker confirms fallback thread suspension.
+// With Pico loaded, it also probes CloseHandle after runtime suspension and
+// after confirming target suspension. Fallback handles handed to the worker
+// wait for runtime resume before closing.
 //
 // On Windows x64 only, when seedless DSS fails (e.g. thread in native
 // code with no managed frames on top), we attempt a native-walk
@@ -22,6 +22,7 @@
 // No canary DSS is needed: SuspendRuntime already certifies DSS health.
 
 #include <chrono>
+#include <atomic>
 #include <memory>
 
 #include "runtime_capture.h"
@@ -45,13 +46,20 @@ public:
                       std::chrono::milliseconds probeTimeout,
                       const ThreadOperations&   threadOperations);
 #endif
-    ~ClrRuntimeCapture() = default;
+    ~ClrRuntimeCapture() override;
 
     HRESULT SuspendRuntime() override;
-    void    ResumeRuntime() noexcept override;
-    bool    CanStartCapture() const noexcept override;
-    bool    WaitForCaptureReady() noexcept override;
-    bool    IsTerminallyFaulted() const noexcept override;
+    HRESULT PrepareCohort(CaptureDeadline deadline) override;
+#if defined(_WIN32) && defined(_M_AMD64)
+    CaptureDeadline NewCohortDeadline() const noexcept override
+    {
+        return std::chrono::steady_clock::now() + cohortBudget_;
+    }
+#endif
+    void ResumeRuntime() noexcept override;
+    bool CanStartCapture() const noexcept override;
+    bool WaitForCaptureReady() noexcept override;
+    bool IsTerminallyFaulted() const noexcept override;
 
     HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) override;
     bool    IsReady() noexcept override;
@@ -59,11 +67,11 @@ public:
     bool    WaitForShutdown() noexcept override;
 
 private:
-    IProfilerApi* profilerApi_;
-    bool          resumeFailed_     = false;
-    bool          handlesAbandoned_ = false;
+    IProfilerApi*     profilerApi_;
+    std::atomic<bool> resumeFailed_ = false;
 
 #if defined(_WIN32) && defined(_M_AMD64)
+    const std::chrono::milliseconds        cohortBudget_;
     const ThreadOperations                 threadOperations_;
     std::unique_ptr<StackWalkGuard>        stackWalkGuard_;
     std::unique_ptr<SafeNativeWalkService> nativeWalk_;

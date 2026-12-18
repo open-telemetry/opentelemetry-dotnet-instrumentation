@@ -47,8 +47,8 @@ public:
     /// Must be idempotent and non-blocking, and must not destroy the stable callback target.
     virtual void RequestShutdown() noexcept = 0;
 
-    /// @brief Wait for capture workers after RequestShutdown. Returns false if
-    /// a blocked CloseHandle probe must retain its state past shutdown.
+    /// @brief Wait for workers that can still use CLR state after RequestShutdown.
+    /// Returns false if native thread handles must be retained past shutdown.
     virtual bool WaitForShutdown() noexcept = 0;
 
     /// @brief Resolve a native IP to a human-readable symbol name.

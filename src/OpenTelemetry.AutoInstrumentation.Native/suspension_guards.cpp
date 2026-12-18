@@ -12,57 +12,44 @@ namespace ProfilerStackCapture
 {
 
 #if defined(_WIN32)
-ThreadHandleCleanupResult SettleThreadHandles(const ThreadCaptureState& state,
-                                              StackWalkGuard&           worker,
-                                              ThreadCaptureHandle&      first,
-                                              ThreadCaptureHandle*      second) noexcept
+RequestGuard::RequestGuard(StackWalkGuard& worker, bool includeCanary, CaptureDeadline deadline)
+    : worker_(worker), active_(worker.BeginRequest(includeCanary, deadline))
 {
-    switch (state.Disposition())
-    {
-        case CloseDisposition::Direct:
-            if (first.Close() && (second == nullptr || second->Close()))
-                return ThreadHandleCleanupResult::Closed;
-            break;
-        case CloseDisposition::Worker:
-            if (worker.PostClose(first, second))
-                return ThreadHandleCleanupResult::Posted;
-            break;
-        case CloseDisposition::Abandon:
-            break;
-    }
+}
 
-    first.Abandon();
-    if (second != nullptr)
-        second->Abandon();
-    return ThreadHandleCleanupResult::Failed;
+RequestGuard::~RequestGuard() noexcept
+{
+    if (!active_)
+        return;
+
+    if (state_.resumeConfirmed)
+        worker_.EndRequest(handles_);
+    else
+        worker_.AbortRequestAfterResumeFailure();
+}
+
+HRESULT RequestGuard::Open(DWORD osThreadId, HANDLE& handle, bool canary)
+{
+    if (!active_)
+        return E_FAIL;
+
+    auto&      owned  = canary ? handles_.canary : handles_.target;
+    const auto status = worker_.OpenRequestThread(osThreadId, owned, canary);
+    if (status == S_OK)
+        handle = owned;
+    return status;
 }
 #endif
 
-RuntimeGuard::RuntimeGuard(IRuntimeCapture* runtime) : runtime_(runtime), active_(false)
+CohortGuard::CohortGuard(IRuntimeCapture& runtime)
+    : runtime_(runtime), deadline_(runtime.NewCohortDeadline()), active_(SUCCEEDED(runtime.SuspendRuntime()))
 {
-    if (runtime_ != nullptr)
-    {
-        active_ = SUCCEEDED(runtime_->SuspendRuntime());
-    }
 }
 
-RuntimeGuard::~RuntimeGuard()
+CohortGuard::~CohortGuard() noexcept
 {
-    Resume();
-}
-
-HRESULT RuntimeGuard::Resume() noexcept
-{
-    if (!active_)
-    {
-        return S_FALSE;
-    }
-
-    // Mark the attempt before calling the runtime. A failed ResumeRuntime
-    // must not be retried by the destructor because its effect may be unknown.
-    active_ = false;
-    runtime_->ResumeRuntime();
-    return runtime_->IsTerminallyFaulted() ? E_FAIL : S_OK;
+    if (active_)
+        runtime_.ResumeRuntime();
 }
 
 } // namespace ProfilerStackCapture

@@ -7,13 +7,11 @@
 // Windows-only .NET Framework runtime capture.
 //
 // Suspension model is per-thread (Win32 SuspendThread), driven inside
-// CaptureStack via ThreadSuspensionGuard.  SuspendRuntime/ResumeRuntime are no-ops
-// at the runtime level because NetFx has no profiler-driven global
-// suspension API.
+// CaptureStack via ThreadSuspensionGuard. NetFx does not suspend the runtime.
 //
 // Safety: per CaptureStack call we suspend both the target and a canary
-// thread. GetThreadContext confirms each suspension before a CloseHandle
-// probe and the other probes run through StackWalkGuard:
+// thread. The worker confirms both suspensions and on x64 probes CloseHandle
+// when Pico is loaded. StackWalkGuard then runs the frame-zero and canary probes:
 //
 //   x64 path:
 //     1. RTL frame-0 probe (RtlLookupFunctionEntry + GetFunctionFromIP +
@@ -81,16 +79,17 @@ class NetFxRuntimeCapture final : public IRuntimeCapture
 {
 public:
     explicit NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxCaptureOptions& options = {});
-    ~NetFxRuntimeCapture() = default;
+    ~NetFxRuntimeCapture() override;
 
     NetFxRuntimeCapture(const NetFxRuntimeCapture&)            = delete;
     NetFxRuntimeCapture& operator=(const NetFxRuntimeCapture&) = delete;
 
-    HRESULT SuspendRuntime() override
+    HRESULT         SuspendRuntime() override;
+    CaptureDeadline NewCohortDeadline() const noexcept override
     {
-        return IsTerminallyFaulted() ? E_FAIL : S_OK;
+        return std::chrono::steady_clock::now() + options_.probeTimeout;
     }
-    void ResumeRuntime() noexcept override {}
+    void ResumeRuntime() noexcept override;
 
     HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) override;
     bool    IsReady() noexcept override;
@@ -110,7 +109,6 @@ private:
 
     IProfilerApi*                   profilerApi_;
     NetFxCaptureOptions             options_;
-    bool                            handlesAbandoned_ = false;
     std::unique_ptr<StackWalkGuard> stackWalkGuard_;
 #if defined(_M_AMD64)
     std::unique_ptr<SafeNativeWalkService> nativeWalk_;

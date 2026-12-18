@@ -14,10 +14,7 @@ namespace ProfilerStackCapture
 NetFxRuntimeCapture::NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxCaptureOptions& options)
     : profilerApi_(profilerApi)
     , options_(options)
-    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi,
-                                                       options.probeTimeout,
-                                                       options.probeTimeout,
-                                                       options.threadOperations))
+    , stackWalkGuard_(std::make_unique<StackWalkGuard>(profilerApi, options.probeTimeout, options.threadOperations))
 #if defined(_M_AMD64)
     , nativeWalk_(std::make_unique<SafeNativeWalkService>(profilerApi))
 #endif
@@ -30,9 +27,27 @@ bool NetFxRuntimeCapture::IsReady() noexcept
     return stackWalkGuard_ != nullptr && stackWalkGuard_->WaitForInitialization();
 }
 
+NetFxRuntimeCapture::~NetFxRuntimeCapture()
+{
+    RequestShutdown();
+    WaitForShutdown();
+}
+
 bool NetFxRuntimeCapture::CanStartCapture() const noexcept
 {
     return stackWalkGuard_ != nullptr && stackWalkGuard_->IsIdle();
+}
+
+HRESULT NetFxRuntimeCapture::SuspendRuntime()
+{
+    // NetFx leaves the runtime running, so the worker can close handles
+    // after both thread guards unwind and before the next request starts.
+    return stackWalkGuard_->BeginCohort(/*closeBetweenRequests=*/true) ? S_OK : E_FAIL;
+}
+
+void NetFxRuntimeCapture::ResumeRuntime() noexcept
+{
+    stackWalkGuard_->EndCohort();
 }
 
 bool NetFxRuntimeCapture::WaitForCaptureReady() noexcept
@@ -42,7 +57,7 @@ bool NetFxRuntimeCapture::WaitForCaptureReady() noexcept
 
 bool NetFxRuntimeCapture::IsTerminallyFaulted() const noexcept
 {
-    return handlesAbandoned_ || (stackWalkGuard_ != nullptr && stackWalkGuard_->HasCloseFailed());
+    return stackWalkGuard_ != nullptr && stackWalkGuard_->HasFailed();
 }
 
 CanarySnapshot NetFxRuntimeCapture::SnapshotCanary() const
@@ -78,6 +93,17 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
         return S_FALSE; // never walk the canary itself
     }
 
+    const auto deadline  = clientData->deadline;
+    const auto expired   = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+    const auto endCohort = [&]() -> HRESULT
+    {
+        clientData->endCohortRequested = true;
+        return S_FALSE;
+    };
+    RequestGuard request(*stackWalkGuard_, /*includeCanary=*/true, deadline);
+    if (!request)
+        return endCohort();
+
     DWORD   osThreadId = 0;
     HRESULT hr         = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
     if (FAILED(hr) || osThreadId == 0)
@@ -86,92 +112,56 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
                              ", HRESULT=", trace::HResultStr(hr));
         return FAILED(hr) ? hr : E_FAIL;
     }
+    if (expired())
+        return endCohort();
 
-    ThreadCaptureHandle targetHandle(osThreadId, options_.threadOperations);
-    if (!targetHandle)
-        return targetHandle.Status();
+    HANDLE targetHandle = nullptr;
+    HANDLE canaryHandle = nullptr;
+    if (const auto status = request.Open(osThreadId, targetHandle); status != S_OK)
+        return status;
+    if (expired())
+        return endCohort();
+    if (const auto status = request.Open(canary.osId, canaryHandle, true); status != S_OK)
+        return status;
+    if (expired())
+        return endCohort();
 
-    ThreadCaptureHandle canaryHandle(canary.osId, options_.threadOperations);
+    ThreadSuspensionGuard target(targetHandle, options_.threadOperations, request.SuspensionState());
+    if (!target)
+        return target.Status();
+    if (expired())
+        return endCohort();
+    ThreadSuspensionGuard canaryGuard(canaryHandle, options_.threadOperations, request.SuspensionState());
+    if (!canaryGuard)
+        return canaryGuard.Status();
 
-    using ProbeResult   = StackWalkGuard::ProbeResult;
-    using CloseResult   = StackWalkGuard::CloseResult;
-    using CleanupResult = ThreadHandleCleanupResult;
-    ThreadCaptureState state;
-    auto               walkProbeResult = ProbeResult::Success;
-    const auto         capture         = [&]() -> HRESULT
-    {
-        if (!canaryHandle)
-            return canaryHandle.Status();
-
-        ThreadSuspensionGuard target(targetHandle, state);
-        if (!target)
-            return target.Status();
-        if (!stackWalkGuard_->ProbeCloseHandle(state))
-            return S_FALSE;
-
-        ThreadSuspensionGuard canaryGuard(canaryHandle, state);
-        if (!canaryGuard)
-            return canaryGuard.Status();
-        if (!stackWalkGuard_->ProbeCloseHandle(state))
-            return S_FALSE;
+    using ProbeResult = StackWalkGuard::ProbeResult;
+    CONTEXT ctx{};
+    if (!stackWalkGuard_->PostThreadPreparation(request.BorrowHandles(), ctx, deadline))
+        return endCohort();
+    const auto prepared = stackWalkGuard_->AwaitProbeResult(deadline);
+    if (prepared == ProbeResult::ThreadExited)
+        return S_FALSE;
+    if (prepared != ProbeResult::Success)
+        return endCohort();
 
 #if defined(_M_AMD64)
-        // Frame zero classifies the stack and supplies the context for the walk.
-        CONTEXT                            ctx = target.Context();
-        continuous_profiler::CapturedFrame frame0{};
-        walkProbeResult = stackWalkGuard_->ScheduleRtlFrame0Probe(&ctx, &frame0)
-                              ? stackWalkGuard_->AwaitRtlFrame0ProbeResult()
-                              : ProbeResult::Failed;
-        if (walkProbeResult != ProbeResult::Success)
-            return E_ABORT;
+    continuous_profiler::CapturedFrame frame0{};
+    if (!stackWalkGuard_->PostRtlFrame0Probe(ctx, frame0, deadline) ||
+        stackWalkGuard_->AwaitProbeResult(deadline) != ProbeResult::Success)
+        return endCohort();
 #endif
 
-        // The canary must certify DSS before the target walk on both architectures.
-        walkProbeResult = stackWalkGuard_->ScheduleDssProbe(canary.managedId) ? stackWalkGuard_->AwaitProbeResult()
-                                                                              : ProbeResult::Failed;
-        if (walkProbeResult != ProbeResult::Success)
-            return E_ABORT;
+    // Certify DSS on the canary before walking the target.
+    if (!stackWalkGuard_->PostDssProbe(canary.managedId, deadline) ||
+        stackWalkGuard_->AwaitProbeResult(deadline) != ProbeResult::Success)
+        return endCohort();
 
 #if defined(_M_AMD64)
-        return nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
+    return nativeWalk_->ContinueFromProbedFrame0(target, managedThreadId, ctx, frame0, clientData);
 #else
-        return profilerApi_->DoStackSnapshotUnseeded(managedThreadId, clientData);
+    return profilerApi_->DoStackSnapshotUnseeded(managedThreadId, clientData);
 #endif
-    };
-
-    const auto settle = [&]() noexcept
-    {
-        const auto cleanup = SettleThreadHandles(state, *stackWalkGuard_, canaryHandle, &targetHandle);
-        handlesAbandoned_ |= cleanup == CleanupResult::Failed;
-        return cleanup;
-    };
-    try
-    {
-        hr = capture();
-    }
-    catch (...)
-    {
-        settle();
-        throw;
-    }
-
-    const auto cleanup     = settle();
-    const auto closeResult = cleanup == CleanupResult::Posted ? stackWalkGuard_->WaitForClose() : CloseResult::Closed;
-    handlesAbandoned_ |= closeResult == CloseResult::Failed;
-    if (handlesAbandoned_ || closeResult != CloseResult::Closed)
-    {
-        clientData->cancellationRequested = true;
-        return E_ABORT;
-    }
-    if (walkProbeResult != ProbeResult::Success)
-    {
-        clientData->cancellationRequested = true;
-        trace::Logger::Debug("[NetFxRuntimeCapture] Probe abandoned. ManagedID=", managedThreadId,
-                             ", OsID=", osThreadId, ", CanaryOsID=", canary.osId,
-                             ", Reason=", StackWalkGuard::ProbeResultName(walkProbeResult));
-        return E_ABORT;
-    }
-    return hr;
 }
 
 void NetFxRuntimeCapture::RequestShutdown() noexcept

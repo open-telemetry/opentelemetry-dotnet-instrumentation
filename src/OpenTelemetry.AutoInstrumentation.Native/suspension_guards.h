@@ -10,6 +10,7 @@
 
 #include <corhlpr.h>
 #include <corprof.h>
+#include "profiler_api.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -24,41 +25,63 @@ class IRuntimeCapture;
 #if defined(_WIN32)
 class StackWalkGuard;
 
-enum class ThreadHandleCleanupResult
+// Owns the opened handles until the suspension guards have attempted release.
+// Declare before those guards so release precedes the worker handoff.
+class RequestGuard
 {
-    Closed,
-    Posted,
-    Failed
-};
+public:
+    explicit RequestGuard(StackWalkGuard& worker,
+                          bool            includeCanary = false,
+                          CaptureDeadline deadline      = (CaptureDeadline::max)());
+    ~RequestGuard() noexcept;
+    RequestGuard(const RequestGuard&)            = delete;
+    RequestGuard& operator=(const RequestGuard&) = delete;
 
-// Call after all thread suspension guards have unwound. The caller waits separately.
-ThreadHandleCleanupResult SettleThreadHandles(const ThreadCaptureState& state,
-                                              StackWalkGuard&           worker,
-                                              ThreadCaptureHandle&      first,
-                                              ThreadCaptureHandle*      second = nullptr) noexcept;
+    explicit operator bool() const noexcept
+    {
+        return active_;
+    }
+    HRESULT                     Open(DWORD osThreadId, HANDLE& handle, bool canary = false);
+    const ThreadCaptureHandles& BorrowHandles() const noexcept
+    {
+        return handles_;
+    }
+    ThreadSuspensionState& SuspensionState() noexcept
+    {
+        return state_;
+    }
+
+private:
+    StackWalkGuard&       worker_;
+    bool                  active_;
+    ThreadCaptureHandles  handles_;
+    ThreadSuspensionState state_;
+};
 #endif
 
 // Owns the runtime suspension for one capture batch.
-class RuntimeGuard
+class CohortGuard
 {
 public:
-    explicit RuntimeGuard(IRuntimeCapture* runtime);
-    ~RuntimeGuard();
+    explicit CohortGuard(IRuntimeCapture& runtime);
+    ~CohortGuard() noexcept;
 
-    RuntimeGuard(const RuntimeGuard&)            = delete;
-    RuntimeGuard& operator=(const RuntimeGuard&) = delete;
-    RuntimeGuard(RuntimeGuard&&)                 = delete;
-    RuntimeGuard& operator=(RuntimeGuard&&)      = delete;
+    CohortGuard(const CohortGuard&)            = delete;
+    CohortGuard& operator=(const CohortGuard&) = delete;
 
     bool IsActive() const
     {
         return active_;
     }
-    HRESULT Resume() noexcept;
+    CaptureDeadline Deadline() const noexcept
+    {
+        return deadline_;
+    }
 
 private:
-    IRuntimeCapture* runtime_;
-    bool             active_ = false;
+    IRuntimeCapture& runtime_;
+    CaptureDeadline  deadline_;
+    bool             active_;
 };
 
 } // namespace ProfilerStackCapture

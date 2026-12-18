@@ -1851,17 +1851,16 @@ void ContinuousProfiler::Shutdown()
     // profiler shutdown callback to return; this is the lifetime fence for the borrowed ICorProfilerInfo pointer.
     continuous_profiler::WaitForShutdownAdmissions();
 
-    // The sampler has exited, so the guard may now be joined. The only
-    // timeout path retains a worker whose remaining work cannot enter CLR.
-    const bool stackWalkWorkerDrained = stackWalker_ == nullptr || stackWalker_->WaitForShutdown();
+    // Drain workers that can still enter CLR before releasing profiler state.
+    const bool canCloseSamplerHandle = stackWalker_ == nullptr || stackWalker_->WaitForShutdown();
 
 #if defined(_WIN32)
     if (thread_sampling_thread_ != nullptr)
     {
-        if (!stackWalkWorkerDrained && thread_sampling_thread_->joinable())
+        if (!canCloseSamplerHandle && thread_sampling_thread_->joinable())
         {
-            // The sampler is finished, but closing its native handle could
-            // still enter the same blocked hook. Retain it until process exit.
+            // Closing the finished sampler's handle could still enter a
+            // blocked hook. Retain the handle until process exit.
             (void)thread_sampling_thread_.release();
         }
         else
@@ -1873,7 +1872,7 @@ void ContinuousProfiler::Shutdown()
         }
     }
 #else
-    (void)stackWalkWorkerDrained;
+    (void)canCloseSamplerHandle;
 #endif
 
     {

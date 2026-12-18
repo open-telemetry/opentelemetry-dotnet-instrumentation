@@ -4,6 +4,7 @@
 #ifndef OTEL_PROFILER_API_H_
 #define OTEL_PROFILER_API_H_
 
+#include <chrono>
 #include <memory>
 #include <corhlpr.h>
 #include <corprof.h>
@@ -12,6 +13,8 @@
 
 namespace ProfilerStackCapture
 {
+using CaptureDeadline = std::chrono::steady_clock::time_point;
+
 struct StackSnapshotCallbackContext;
 using StackFrameCallback = std::function<HRESULT(StackSnapshotCallbackContext* clientData)>;
 
@@ -23,6 +26,8 @@ struct StackSnapshotCallbackContext
     StackFrameCallback                 callback;
     continuous_profiler::CapturedFrame frame;
     bool                               cancellationRequested = false;
+    bool                               endCohortRequested    = false;
+    CaptureDeadline                    deadline              = (CaptureDeadline::max)();
 
     HRESULT InvokeCallback() noexcept
     {

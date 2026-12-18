@@ -9,7 +9,7 @@
 //
 // Each implementation owns its own per-thread story end-to-end; the
 // orchestrator sees four lifecycle/capture verbs:
-//   * SuspendRuntime / ResumeRuntime  (driven by RuntimeGuard)
+//   * SuspendRuntime / PrepareCohort / ResumeRuntime (driven by CohortGuard)
 //   * CaptureStack(managedTid, ctx)   (CLR or NetFx decides internally)
 //   * OnThreadXxx                     (lifecycle hooks, default no-op)
 //   * RequestShutdown / WaitForShutdown (terminal cancellation and join)
@@ -31,15 +31,25 @@ public:
 
     /// <summary>
     /// Bring the runtime to a state where one or more stacks can be walked.
-    /// ClrRuntimeCapture: profiler-API SuspendRuntime (seedless DSS is safe
-    ///   under runtime suspension; a CloseHandle probe runs before capture).
-    /// NetFxRuntimeCapture: S_OK (suspension is per-thread, done in CaptureStack).
+    /// ClrRuntimeCapture: profiler-API SuspendRuntime for seedless DSS.
+    /// NetFxRuntimeCapture: reserves the probe worker for per-thread capture.
     /// </summary>
     virtual HRESULT SuspendRuntime() = 0;
 
+    virtual CaptureDeadline NewCohortDeadline() const noexcept
+    {
+        return (CaptureDeadline::max)();
+    }
+
+    // Runs after CohortGuard has armed the matching resume.
+    virtual HRESULT PrepareCohort(CaptureDeadline)
+    {
+        return S_OK;
+    }
+
     /// <summary>
     /// Reverse SuspendRuntime.  Must be safe to call only if SuspendRuntime
-    /// succeeded (RuntimeGuard enforces this).
+    /// succeeded (CohortGuard enforces this).
     /// </summary>
     virtual void ResumeRuntime() noexcept = 0;
 
@@ -75,13 +85,10 @@ public:
     /// result. Unexpected C++ exceptions propagate to the orchestrator,
     /// which also cancels and discards the cohort.
     ///
-    /// The implementation handles thread resolution, per-thread suspension,
-    /// safety checks, and DSS (or a native-walk fallback) internally.
-    /// A failed target CloseHandle probe skips the walk. After releasing
-    /// thread suspensions, use the worker to close handles after a failed
-    /// CloseHandle probe and close directly otherwise. Continue only
-    /// after a confirmed close. An unconfirmed release or abandoned handle
-    /// also stops future captures.
+    /// Set endCohortRequested to keep completed stacks and stop admitting
+    /// members. The sampler releases its thread suspensions before cleanup.
+    /// With Pico loaded or a probe still in flight, the worker owns cleanup.
+    /// CLR worker cleanup waits for runtime resume. NetFx can clean up between requests.
     /// </summary>
     virtual HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) = 0;
 
@@ -108,8 +115,8 @@ public:
     virtual void RequestShutdown() noexcept = 0;
 
     /// <summary>
-    /// Waits for workers after RequestShutdown. Returns false if a blocked
-    /// CloseHandle probe must retain its state past shutdown.
+    /// Waits for workers that can still use CLR state after RequestShutdown.
+    /// Returns false if native thread handles must be retained past shutdown.
     /// </summary>
     virtual bool WaitForShutdown() noexcept = 0;
 };
