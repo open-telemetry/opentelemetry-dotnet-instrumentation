@@ -144,6 +144,9 @@ internal class OtlpSettings
 
     private static string? CombineHeaders(List<Header>? headers, string? headersList)
     {
+        // Keyed by the percent-decoded header name, which is how the SDK compares names, so an
+        // entry from .headers replaces the matching .headers_list entry however it was written.
+        // The stored value is the entry as the SDK receives it, keeping the original encoding.
         var headerDict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         if (!string.IsNullOrWhiteSpace(headersList))
@@ -151,16 +154,21 @@ internal class OtlpSettings
             var pairs = headersList!.Split([','], StringSplitOptions.RemoveEmptyEntries);
             foreach (var pair in pairs)
             {
-                var parts = pair.Split('=');
-                if (parts.Length == 2)
+                // The list uses the W3C Baggage format, where '=' is a valid value character,
+                // so only the first '=' separates the name from the value. The format also allows
+                // optional whitespace around the separators, hence the trimming.
+                var keyValuePair = pair.Split(['='], 2);
+                var name = keyValuePair.Length == 2 ? keyValuePair[0].Trim() : string.Empty;
+
+                if (name.Length == 0)
                 {
-                    var key = parts[0];
-                    var value = parts[1];
-                    if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value))
-                    {
-                        headerDict[key] = value;
-                    }
+                    // The entry itself is not logged, it can carry a secret.
+                    Logger.Warning("Skipping an OTLP header entry in file-based configuration that is not in the 'key=value' format.");
+                    continue;
                 }
+
+                // An empty value is kept: a W3C Baggage value is zero or more characters.
+                headerDict[Uri.UnescapeDataString(name)] = $"{name}={keyValuePair[1].Trim()}";
             }
         }
 
@@ -170,14 +178,14 @@ internal class OtlpSettings
             {
                 if (!string.IsNullOrWhiteSpace(header?.Name) && !string.IsNullOrWhiteSpace(header?.Value))
                 {
-                    headerDict[header!.Name!] = header!.Value!;
+                    headerDict[Uri.UnescapeDataString(header!.Name!)] = $"{header!.Name}={header!.Value}";
                 }
             }
         }
 
         return headerDict.Count == 0
             ? null
-            : string.Join(",", headerDict.Select(kvp => $"{kvp.Key}={kvp.Value}"));
+            : string.Join(",", headerDict.Values);
     }
 
     private static OtlpExportCompression GetCompression(string? compression)
