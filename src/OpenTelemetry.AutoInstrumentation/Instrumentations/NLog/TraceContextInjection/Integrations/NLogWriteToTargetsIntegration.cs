@@ -60,6 +60,6 @@ public static class NLogWriteToTargetsIntegration
     /// <returns>A CallTargetState (unused in this case).</returns>
     internal static CallTargetState OnMethodBegin<TTarget>(TTarget instance, object logEvent, object targetsForLevel)
     {
-        return NLogIntegrationHelper.OnMethodBegin(logEvent);
+        return NLogIntegrationHelper.OnMethodBegin(instance, logEvent);
     }
 }

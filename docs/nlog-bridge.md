@@ -22,8 +22,14 @@ a following way:
 - `FormattedMessage` is set as a `Body` if it is available
 - Otherwise, `Message` is set as a `Body`
 - `LoggerName` is set as an `InstrumentationScope.Name`
-- `GetProperties()`, apart from builtin properties prefixed with `nlog:`, `NLog.`,
-  are added as attributes
+- Event properties, including `Logger.WithProperty` values, apart from builtin
+  properties prefixed with `nlog:`, `NLog.`, are added as attributes
+- If the event has format arguments, they are added as attributes, with indexes
+  as their names. They replace any NLog property with the same name
+- If formatted strings were used for logging, and
+  `OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE` is set, rendered message
+  is added as `RenderedMessage` attribute. It replaces any NLog property with
+  the same name
 - `Exception` is used to populate the following properties: `exception.type`,
   `exception.message`, `exception.stacktrace`
 - `Level.Value` is mapped to `SeverityNumber` as outlined in the next section
