@@ -15,12 +15,28 @@ internal static class Program
     {
         ConsoleHelper.WriteSplashScreen(args);
         VerifyCompilationModes();
-        await RuntimeAsyncCallTargetTests.RunAsync().ConfigureAwait(false);
 
         EnsureEqual(42, await new RuntimeAsyncStructTarget(41).TaskOfTAsync().ConfigureAwait(false));
         EnsureEqual(true, RuntimeAsyncStructTarget.WasInstrumented);
 
+        EnsureEqual(42, await new RuntimeAsyncStructTarget(41).TaskOfTWithInstanceCallbackAsync().ConfigureAwait(false));
+        EnsureEqual(1, RuntimeAsyncStructInstanceIntegration.Calls);
+        EnsureEqual(41, RuntimeAsyncStructInstanceIntegration.ReceivedSeed);
+
         var runtimeTarget = new RuntimeAsyncTarget();
+        foreach (var suspend in new[] { false, true })
+        {
+            ThrowingAsyncEndIntegration.Reset();
+            await runtimeTarget.TaskWithThrowingCallbackAsync(suspend).ConfigureAwait(false);
+            EnsureEqual(1, ThrowingAsyncEndIntegration.AsyncCalls);
+            EnsureEqual(1, ThrowingAsyncEndIntegration.EndCalls);
+
+            ThrowingAsyncEndIntegration.Reset();
+            EnsureEqual(42, await runtimeTarget.TaskOfTWithThrowingCallbackAsync(suspend).ConfigureAwait(false));
+            EnsureEqual(1, ThrowingAsyncEndIntegration.AsyncCalls);
+            EnsureEqual(1, ThrowingAsyncEndIntegration.EndCalls);
+        }
+
         await RuntimeAsyncTarget.TaskAsync().ConfigureAwait(false);
         EnsureEqual(42, await runtimeTarget.TaskOfTAsync().ConfigureAwait(false));
         EnsureEqual(91, await runtimeTarget.TaskOfTWithTaskReturningCallbackAsync().ConfigureAwait(false));

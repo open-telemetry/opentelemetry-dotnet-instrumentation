@@ -5,14 +5,27 @@ using OpenTelemetry.AutoInstrumentation.CallTarget;
 
 namespace TestLibrary.NativeAsync;
 
-public static class RuntimeAsyncProbeOneArgumentIntegration
+public static class ThrowingAsyncEndIntegration
 {
-    internal static CallTargetState OnMethodBegin<TTarget, TArg1>(TTarget instance, TArg1 arg1)
-        => RuntimeAsyncProbeIntegration.OnMethodBegin(instance);
+    public static int AsyncCalls { get; private set; }
+
+    public static int EndCalls { get; private set; }
+
+    public static void Reset()
+    {
+        AsyncCalls = 0;
+        EndCalls = 0;
+    }
 
     internal static TReturn OnAsyncMethodEnd<TTarget, TReturn>(TTarget instance, TReturn returnValue, Exception? exception, in CallTargetState state)
-        => RuntimeAsyncProbeIntegration.OnAsyncMethodEnd(instance, returnValue, exception, in state);
+    {
+        AsyncCalls++;
+        throw new InvalidOperationException("Expected integration callback failure");
+    }
 
     internal static CallTargetReturn<TReturn> OnMethodEnd<TTarget, TReturn>(TTarget instance, TReturn returnValue, Exception? exception, in CallTargetState state)
-        => RuntimeAsyncProbeIntegration.OnMethodEnd(instance, returnValue, exception, in state);
+    {
+        EndCalls++;
+        return new CallTargetReturn<TReturn>(returnValue);
+    }
 }

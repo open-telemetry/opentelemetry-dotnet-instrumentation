@@ -19,6 +19,14 @@ internal readonly struct RuntimeAsyncStructTarget
     internal static bool WasInstrumented { get; private set; }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public async Task<int> TaskOfTWithInstanceCallbackAsync()
+    {
+        var seed = _seed;
+        await Task.Delay(AsyncDelay).ConfigureAwait(false);
+        return seed + 1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public async Task<int> TaskOfTAsync()
     {
         WasInstrumented = Activity.Current is { DisplayName: "RuntimeAsync-StructTaskOfT" } activity &&
