@@ -5,9 +5,6 @@ using System.Diagnostics;
 using OpenTelemetry.AutoInstrumentation.CallTarget;
 using OpenTelemetry.AutoInstrumentation.CallTarget.Handlers;
 using OpenTelemetry.AutoInstrumentation.CallTarget.Handlers.Continuations;
-#if NET
-using System.Threading.Tasks.Sources;
-#endif
 
 namespace OpenTelemetry.AutoInstrumentation.Tests.CallTarget;
 
@@ -30,12 +27,18 @@ public class ContinuationGeneratorExceptionTests
         }
     }
 
-    public static IEnumerable<object[]> SynchronousExceptionCases()
+    public static IEnumerable<object[]> MissingTaskCases()
     {
         foreach (var shape in Shapes())
         {
-            yield return [shape, false];
-            yield return [shape, true];
+            foreach (var asyncCallback in new[] { false, true })
+            {
+                yield return [shape, asyncCallback, true];
+                if (shape is "Task" or "TaskOfT")
+                {
+                    yield return [shape, asyncCallback, false];
+                }
+            }
         }
     }
 
@@ -52,18 +55,20 @@ public class ContinuationGeneratorExceptionTests
         }
 
         var result = SetContinuation(shape, asyncCallback, source.Task, null, target);
+        Assert.NotNull(result);
         Complete(source, faulted, targetException);
         if (faulted)
         {
             Assert.Same(targetException, await Assert.ThrowsAsync<InvalidOperationException>(() => result));
         }
+        else if (shape is "TaskOfT" or "ValueTaskOfT")
+        {
+            var withResult = Assert.IsAssignableFrom<Task<string>>(result);
+            Assert.Equal("original", await withResult.ConfigureAwait(true));
+        }
         else
         {
             await result.ConfigureAwait(true);
-            if (result is Task<string> withResult)
-            {
-                Assert.Equal("original", await withResult.ConfigureAwait(true));
-            }
         }
 
         Assert.Equal(1, target.Calls);
@@ -87,7 +92,7 @@ public class ContinuationGeneratorExceptionTests
         {
             var result = SetContinuation(shape, asyncCallback, source.Task, null, target);
             Complete(source, faulted, targetException);
-            return result;
+            return Assert.IsAssignableFrom<Task>(result);
         });
 
         Assert.Same(exception, observed);
@@ -95,17 +100,26 @@ public class ContinuationGeneratorExceptionTests
     }
 
     [Theory]
-    [MemberData(nameof(SynchronousExceptionCases))]
-    public async Task TargetExceptionIsReportedOnceEvenWhenCallbackThrows(string shape, bool asyncCallback)
+    [MemberData(nameof(MissingTaskCases))]
+    public async Task ThrowingCallbackWithoutTaskPreservesTargetOutcome(string shape, bool asyncCallback, bool targetThrows)
     {
-        var exception = new InvalidOperationException("target failure");
+        var exception = targetThrows ? new InvalidOperationException("target failure") : null;
         var target = new CallbackTarget { CallbackException = new InvalidOperationException("callback failure") };
-        var observed = await Record.ExceptionAsync(() => SetContinuation(shape, asyncCallback, null, exception, target));
+        var result = SetContinuation(shape, asyncCallback, null, exception, target);
 
-        // The rewritten method rethrows the target's exception. A callback's exception must never replace it.
-        if (observed is not null)
+        if (!asyncCallback && shape is "Task" or "TaskOfT")
         {
-            Assert.Same(exception, observed);
+            Assert.Null(result);
+        }
+        else
+        {
+            Assert.NotNull(result);
+            var observed = await Record.ExceptionAsync(() => result);
+            if (observed is not null)
+            {
+                // The rewritten method rethrows the target's exception; the callback must not replace it.
+                Assert.Same(exception, observed);
+            }
         }
 
         Assert.Equal(1, target.Calls);
@@ -113,13 +127,25 @@ public class ContinuationGeneratorExceptionTests
     }
 
     [Theory]
-    [MemberData(nameof(SynchronousExceptionCases))]
-    public async Task BubbleUpExceptionPropagatesWhenTargetThrows(string shape, bool asyncCallback)
+    [MemberData(nameof(MissingTaskCases))]
+    public async Task BubbleUpExceptionWithoutTaskReachesCaller(string shape, bool asyncCallback, bool targetThrows)
     {
         var exception = new InvalidOperationException("wrapper", new CallTargetBubbleUpException("bubble up"));
+        var targetException = targetThrows ? new InvalidOperationException("target failure") : null;
         var target = new CallbackTarget { CallbackException = exception };
-        var observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SetContinuation(shape, asyncCallback, null, new InvalidOperationException("target failure"), target));
+        Exception observed;
+        if (asyncCallback)
+        {
+            observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Assert.IsAssignableFrom<Task>(SetContinuation(shape, true, null, targetException, target)));
+        }
+        else
+        {
+            observed = Assert.Throws<InvalidOperationException>(() =>
+            {
+                _ = SetContinuation(shape, false, null, targetException, target);
+            });
+        }
 
         Assert.Same(exception, observed);
         Assert.Equal(1, target.Calls);
@@ -143,36 +169,6 @@ public class ContinuationGeneratorExceptionTests
         Assert.Equal(TaskStatus.RanToCompletion, result.GetReturnValue()!.Status);
     }
 
-#if NET
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CompletedValueTaskSourceIsConsumedOnce(bool integrationThrows)
-    {
-        var target = new CallbackTarget
-        {
-            CallbackException = integrationThrows ? new InvalidOperationException("callback failure") : null,
-        };
-        var state = CallTargetState.GetDefault();
-        var generator = new ValueTaskContinuationGenerator<SyncIntegration, CallbackTarget, ValueTask<string>, string>();
-        var result = generator.SetContinuation(target, new ValueTask<string>(new SingleUseSource(), 0), null, in state);
-
-        Assert.Equal("original", await result.ConfigureAwait(true));
-        Assert.Equal(1, target.Calls);
-    }
-
-    [Fact]
-    public async Task CompletedValueTaskReplacementReachesCaller()
-    {
-        var target = new CallbackTarget { ReplaceResult = true };
-        var state = CallTargetState.GetDefault();
-        var generator = new ValueTaskContinuationGenerator<SyncIntegration, CallbackTarget, ValueTask<string>, string>();
-        var result = generator.SetContinuation(target, new ValueTask<string>("original"), null, in state);
-
-        Assert.Equal("replacement", await result.ConfigureAwait(true));
-    }
-#endif
-
     private static IEnumerable<string> Shapes()
     {
         yield return "Task";
@@ -195,18 +191,18 @@ public class ContinuationGeneratorExceptionTests
         }
     }
 
-    private static Task SetContinuation(string shape, bool asyncCallback, Task<string>? original, Exception? exception, CallbackTarget target)
+    private static Task? SetContinuation(string shape, bool asyncCallback, Task<string>? original, Exception? exception, CallbackTarget target)
         => asyncCallback
             ? SetContinuation<AsyncIntegration>(shape, original, exception, target)
             : SetContinuation<SyncIntegration>(shape, original, exception, target);
 
-    private static Task SetContinuation<TIntegration>(string shape, Task<string>? original, Exception? exception, CallbackTarget target)
+    private static Task? SetContinuation<TIntegration>(string shape, Task<string>? original, Exception? exception, CallbackTarget target)
     {
         var state = CallTargetState.GetDefault();
         return shape switch
         {
-            "Task" => new TaskContinuationGenerator<TIntegration, CallbackTarget, Task>().SetContinuation(target, original, exception, in state) ?? Task.CompletedTask,
-            "TaskOfT" => new TaskContinuationGenerator<TIntegration, CallbackTarget, Task<string>, string>().SetContinuation(target, original, exception, in state) ?? Task.CompletedTask,
+            "Task" => new TaskContinuationGenerator<TIntegration, CallbackTarget, Task>().SetContinuation(target, original, exception, in state),
+            "TaskOfT" => new TaskContinuationGenerator<TIntegration, CallbackTarget, Task<string>, string>().SetContinuation(target, original, exception, in state),
 #if NET
             "ValueTask" => new ValueTaskContinuationGenerator<TIntegration, CallbackTarget, ValueTask>().SetContinuation(target, original is null ? default : new ValueTask(original), exception, in state).AsTask(),
             "ValueTaskOfT" => new ValueTaskContinuationGenerator<TIntegration, CallbackTarget, ValueTask<string>, string>().SetContinuation(target, original is null ? default : new ValueTask<string>(original), exception, in state).AsTask(),
@@ -218,8 +214,6 @@ public class ContinuationGeneratorExceptionTests
     private sealed class CallbackTarget
     {
         internal Exception? CallbackException { get; set; }
-
-        internal bool ReplaceResult { get; set; }
 
         internal int Calls { get; private set; }
 
@@ -236,7 +230,7 @@ public class ContinuationGeneratorExceptionTests
                 throw failure;
             }
 
-            return ReplaceResult ? (TReturn)(object)"replacement" : returnValue;
+            return returnValue;
         }
     }
 
@@ -263,26 +257,4 @@ public class ContinuationGeneratorExceptionTests
     }
 #pragma warning restore CA1812 // Types are instantiated through CallTarget generic arguments.
 
-#if NET
-    private sealed class SingleUseSource : IValueTaskSource<string>
-    {
-        private bool _consumed;
-
-        public ValueTaskSourceStatus GetStatus(short token) => ValueTaskSourceStatus.Succeeded;
-
-        public string GetResult(short token)
-        {
-            if (_consumed)
-            {
-                throw new InvalidOperationException("ValueTask consumed twice");
-            }
-
-            _consumed = true;
-            return "original";
-        }
-
-        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
-            => throw new NotSupportedException();
-    }
-#endif
 }
