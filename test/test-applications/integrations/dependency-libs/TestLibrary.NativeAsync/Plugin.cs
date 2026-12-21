@@ -28,9 +28,51 @@ public sealed class Plugin : IPlugin
             DefinitionsId = "EEC3706304E349A5AF1B8D33E9325EB4",
             Definitions =
             [
-                Definition("RuntimeAsyncTarget", "TaskWithThrowingCallbackAsync", ["System.Threading.Tasks.Task", "System.Boolean"], typeof(ThrowingAsyncEndIntegration)),
-                Definition("RuntimeAsyncTarget", "TaskOfTWithThrowingCallbackAsync", ["System.Threading.Tasks.Task`1<System.Int32>", "System.Boolean"], typeof(ThrowingAsyncEndIntegration)),
-                Definition("RuntimeAsyncStructTarget", "TaskOfTWithInstanceCallbackAsync", ["System.Threading.Tasks.Task`1<System.Int32>"], typeof(RuntimeAsyncStructInstanceIntegration)),
+                new(
+                    "TestApplication.NativeAsync",
+                    "TestApplication.NativeAsync.RuntimeAsyncTarget",
+                    "TaskWithThrowingCallbackAsync",
+                    ["System.Threading.Tasks.Task", "System.Boolean"],
+                    1,
+                    0,
+                    0,
+                    1,
+                    ushort.MaxValue,
+                    ushort.MaxValue,
+                    typeof(ThrowingAsyncEndIntegration).Assembly.FullName!,
+                    typeof(ThrowingAsyncEndIntegration).FullName!,
+                    DirectCallTargetKind,
+                    TracingCategory),
+                new(
+                    "TestApplication.NativeAsync",
+                    "TestApplication.NativeAsync.RuntimeAsyncTarget",
+                    "TaskOfTWithThrowingCallbackAsync",
+                    ["System.Threading.Tasks.Task`1<System.Int32>", "System.Boolean"],
+                    1,
+                    0,
+                    0,
+                    1,
+                    ushort.MaxValue,
+                    ushort.MaxValue,
+                    typeof(ThrowingAsyncEndIntegration).Assembly.FullName!,
+                    typeof(ThrowingAsyncEndIntegration).FullName!,
+                    DirectCallTargetKind,
+                    TracingCategory),
+                new(
+                    "TestApplication.NativeAsync",
+                    "TestApplication.NativeAsync.RuntimeAsyncStructTarget",
+                    "TaskOfTWithInstanceCallbackAsync",
+                    ["System.Threading.Tasks.Task`1<System.Int32>"],
+                    1,
+                    0,
+                    0,
+                    1,
+                    ushort.MaxValue,
+                    ushort.MaxValue,
+                    typeof(RuntimeAsyncStructInstanceIntegration).Assembly.FullName!,
+                    typeof(RuntimeAsyncStructInstanceIntegration).FullName!,
+                    DirectCallTargetKind,
+                    TracingCategory),
                 new(
                     "TestApplication.NativeAsync",
                     "TestApplication.NativeAsync.RuntimeAsyncTarget",
@@ -79,21 +121,4 @@ public sealed class Plugin : IPlugin
             ]
         };
     }
-
-    private static NativeCallTargetDefinition2 Definition(string type, string method, string[] signature, Type integration)
-        => new(
-            "TestApplication.NativeAsync",
-            "TestApplication.NativeAsync." + type,
-            method,
-            signature,
-            1,
-            0,
-            0,
-            1,
-            ushort.MaxValue,
-            ushort.MaxValue,
-            integration.Assembly.FullName!,
-            integration.FullName!,
-            DirectCallTargetKind,
-            TracingCategory);
 }
