@@ -21,7 +21,7 @@ internal static class SqlClientConstants
     public const string SystemDataSqlClientMinVersion = "4.0.0";
     public const string SystemDataSqlClientMaxVersion = "5.*.*";
     public const string MicrosoftDataSqlClientMinVersion = "1.0.0";
-    public const string MicrosoftDataSqlClientMaxVersion = "7.*.*";
+    public const string MicrosoftDataSqlClientMaxVersion = "8.*.*";
 
     public const string WriteBeginExecuteEventMethodName = "WriteBeginExecuteEvent";
 }

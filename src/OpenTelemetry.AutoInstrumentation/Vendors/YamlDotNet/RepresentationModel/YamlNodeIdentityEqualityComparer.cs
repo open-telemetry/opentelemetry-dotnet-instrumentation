@@ -20,6 +20,7 @@
 // SOFTWARE.
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Vendors.YamlDotNet.RepresentationModel
@@ -40,7 +41,13 @@ namespace Vendors.YamlDotNet.RepresentationModel
         /// <summary />
         public int GetHashCode(YamlNode obj)
         {
-            return obj.GetHashCode();
+            // Discriminate by reference identity. Calling obj.GetHashCode() here would be
+            // twofold trouble: (1) composite nodes aggregate their descendants' hash codes,
+            // which overflows the stack on cyclic graphs (documents with self-referencing
+            // anchors, e.g. '? &a [*a]'); and (2) hash tables seeded with this comparer would
+            // re-enter the very aggregation they are meant to accelerate. Identity hashing is
+            // O(1), matches the Equals implementation below, and cannot recurse.
+            return RuntimeHelpers.GetHashCode(obj);
         }
 
         #endregion
