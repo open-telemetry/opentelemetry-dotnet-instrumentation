@@ -13,6 +13,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 #### Dependency updates
 
+- Following packages updated
+  - `Google.Protobuf` updated from `3.37.0` to `3.37.1`.
+
 ### Deprecated
 
 ### Removed
