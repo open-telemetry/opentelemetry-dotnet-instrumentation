@@ -7,7 +7,7 @@
 
 #define ASSEMBLY_REDIRECTION_NET \
     { 100, { \
-        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 1, 0} }, \
         { _W("Microsoft.Extensions.Configuration"), {10, 0, 0, 0} }, \
         { _W("Microsoft.Extensions.Configuration.Abstractions"), {10, 0, 0, 0} }, \
         { _W("Microsoft.Extensions.Configuration.Binder"), {10, 0, 0, 0} }, \
@@ -58,7 +58,7 @@
         { _W("System.ServiceModel.Primitives"), {4, 7, 0, 0} }, \
     }}, \
     { 110, { \
-        { _W("Google.Protobuf"), {3, 37, 0, 0} }, \
+        { _W("Google.Protobuf"), {3, 37, 1, 0} }, \
         { _W("Microsoft.Extensions.Configuration"), {11, 0, 0, 0} }, \
         { _W("Microsoft.Extensions.Configuration.Binder"), {11, 0, 0, 0} }, \
         { _W("Microsoft.Extensions.Configuration.EnvironmentVariables"), {11, 0, 0, 0} }, \
