@@ -129,7 +129,7 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
             try
             {
                 // *
-                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 continuationResult = _continuation(target, taskResult, exception, in state);
             }
@@ -206,7 +206,7 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
             try
             {
                 // *
-                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 continuationResult = await _asyncContinuation(target, taskResult, exception, in state).ConfigureAwait(_preserveContext);
             }

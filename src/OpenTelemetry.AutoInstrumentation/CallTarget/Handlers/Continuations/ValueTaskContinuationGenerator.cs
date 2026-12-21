@@ -89,7 +89,7 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
                 try
                 {
                     // *
-                    // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                    // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                     // *
                     _continuation(target, default, ex, in state);
                 }
@@ -104,7 +104,7 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
             try
             {
                 // *
-                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 _continuation(target, default, default, in state);
             }
@@ -159,7 +159,7 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
                 try
                 {
                     // *
-                    // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                    // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                     // *
                     await _asyncContinuation(target, default, ex, in state).ConfigureAwait(_preserveContext);
                 }
@@ -174,7 +174,7 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
             try
             {
                 // *
-                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 await _asyncContinuation(target, default, default, in state).ConfigureAwait(_preserveContext);
             }
