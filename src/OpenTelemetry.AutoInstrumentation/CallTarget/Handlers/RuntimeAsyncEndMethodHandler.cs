@@ -82,7 +82,8 @@ internal static class RuntimeAsyncEndMethodHandler<TIntegration, TTarget, TDecla
 
         if (OnAsyncMethodEnd is not null)
         {
-            // A failing async callback must not skip OnMethodEnd, unless the exception must bubble up.
+            // As in the continuation generators, a failing OnAsyncMethodEnd is logged rather than
+            // allowed to skip OnMethodEnd, unless it is a CallTargetBubbleUpException
             try
             {
                 OnAsyncMethodEnd(instance, null, exception, in state);
