@@ -258,24 +258,48 @@ namespace Vendors.YamlDotNet.RepresentationModel
         }
 
         /// <summary />
+        /// <remarks>
+        /// The comparison tolerates cyclic object graphs, which documents with self-referencing
+        /// anchors can produce (e.g. <c>? &amp;a [*a]</c>): a pair of nodes that is already being
+        /// compared on the current path is presumed equal instead of being descended into again,
+        /// so the method always terminates instead of overflowing the stack. Differences outside
+        /// the cycle are still detected.
+        /// </remarks>
         public override bool Equals(object? obj)
         {
-            var other = obj as YamlMappingNode;
-            var areEqual = other != null
-                && Equals(Tag, other.Tag)
-                && children.Count == other.children.Count;
+            return Equals(obj as YamlMappingNode, YamlNode.CreateComparisonPath());
+        }
 
-            if (!areEqual)
+        internal override bool Equals(YamlNode? other, YamlNode.ComparisonPath path)
+        {
+            var otherMapping = other as YamlMappingNode;
+            if (otherMapping == null
+                || !Equals(Tag, otherMapping.Tag)
+                || children.Count != otherMapping.children.Count)
             {
                 return false;
             }
 
-            foreach (var entry in children)
+            if (!path.TryAdd(this, otherMapping))
             {
-                if (!other!.children.TryGetValue(entry.Key, out var otherNode) || !Equals(entry.Value, otherNode))
+                // Cycle detected: this pair is already being compared further up the stack.
+                // Presume equality so the comparison terminates (see YamlNode.ComparisonPath).
+                return true;
+            }
+
+            try
+            {
+                foreach (var entry in children)
                 {
-                    return false;
+                    if (!otherMapping.children.TryGetValue(entry.Key, out var otherNode) || !entry.Value.Equals(otherNode, path))
+                    {
+                        return false;
+                    }
                 }
+            }
+            finally
+            {
+                path.Remove(this, otherMapping);
             }
 
             return true;
@@ -284,20 +308,55 @@ namespace Vendors.YamlDotNet.RepresentationModel
         /// <summary>
         /// Serves as a hash function for a particular type.
         /// </summary>
+        /// <remarks>
+        /// The computation tolerates cyclic object graphs, which documents with self-referencing
+        /// anchors can produce (e.g. <c>? &amp;a [*a]</c>): a node that is already being hashed on
+        /// the current path contributes a constant instead of being descended into again, so the
+        /// method always terminates instead of overflowing the stack. Ancestor tracking discriminates
+        /// nodes by reference identity and therefore never invokes a node's own (possibly recursive)
+        /// hash code while computing this one.
+        /// </remarks>
         /// <returns>
         /// A hash code for the current <see cref="T:System.Object"/>.
         /// </returns>
         public override int GetHashCode()
         {
+            return GetHashCode(YamlNode.CreateAncestorTracker(), 0);
+        }
+
+        internal override int GetHashCode(HashSet<YamlNode> ancestors, int depth)
+        {
+            if (depth > YamlNode.MaximumRecursionLevel)
+            {
+                // Secondary safety valve, mirroring the AllNodes/ToString behavior: extraordinarily
+                // deep graphs degrade to a constant instead of overflowing the stack.
+                return 0;
+            }
+
+            if (!ancestors.Add(this))
+            {
+                // Cycle detected: this node is already on the path being computed. Treat the
+                // back-edge as a constant so hashing terminates gracefully.
+                return 0;
+            }
+
             var hashCode = base.GetHashCode();
 
-            foreach (var entry in children)
+            try
             {
-                hashCode = CombineHashCodes(hashCode, entry.Key);
-                hashCode = entry.Value.Anchor.IsEmpty
-                    ? CombineHashCodes(hashCode, entry.Value)
-                    : CombineHashCodes(hashCode, entry.Value.Anchor);
+                foreach (var entry in children)
+                {
+                    hashCode = CombineHashCodes(hashCode, entry.Key.GetHashCode(ancestors, depth + 1));
+                    hashCode = entry.Value.Anchor.IsEmpty
+                        ? CombineHashCodes(hashCode, entry.Value.GetHashCode(ancestors, depth + 1))
+                        : CombineHashCodes(hashCode, entry.Value.Anchor);
+                }
             }
+            finally
+            {
+                ancestors.Remove(this);
+            }
+
             return hashCode;
         }
 
