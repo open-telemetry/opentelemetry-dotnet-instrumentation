@@ -60,7 +60,15 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
         {
             if (exception != null)
             {
-                _continuation(instance, default, exception, in state);
+                try
+                {
+                    _continuation(instance, default, exception, in state);
+                }
+                catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
+                {
+                    IntegrationOptions<TIntegration, TTarget>.LogException(ex, "Exception occurred when calling the CallTarget integration continuation.");
+                }
+
                 return returnValue;
             }
 
@@ -81,11 +89,11 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
                 try
                 {
                     // *
-                    // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                    // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
                     // *
                     _continuation(target, default, ex, in state);
                 }
-                catch (Exception contEx)
+                catch (Exception contEx) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(contEx))
                 {
                     IntegrationOptions<TIntegration, TTarget>.LogException(contEx, "Exception occurred when calling the CallTarget integration continuation.");
                 }
@@ -96,11 +104,11 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
             try
             {
                 // *
-                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
                 // *
                 _continuation(target, default, default, in state);
             }
-            catch (Exception contEx)
+            catch (Exception contEx) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(contEx))
             {
                 IntegrationOptions<TIntegration, TTarget>.LogException(contEx, "Exception occurred when calling the CallTarget integration continuation.");
             }
@@ -130,7 +138,16 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
         {
             if (exception != null)
             {
-                await _asyncContinuation(target, default, exception, in state).ConfigureAwait(_preserveContext);
+                try
+                {
+                    await _asyncContinuation(target, default, exception, in state).ConfigureAwait(_preserveContext);
+                }
+                catch (Exception contEx) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(contEx))
+                {
+                    IntegrationOptions<TIntegration, TTarget>.LogException(contEx, "Exception occurred when calling the CallTarget integration continuation.");
+                }
+
+                return;
             }
 
             try
@@ -142,11 +159,11 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
                 try
                 {
                     // *
-                    // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                    // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
                     // *
                     await _asyncContinuation(target, default, ex, in state).ConfigureAwait(_preserveContext);
                 }
-                catch (Exception contEx)
+                catch (Exception contEx) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(contEx))
                 {
                     IntegrationOptions<TIntegration, TTarget>.LogException(contEx, "Exception occurred when calling the CallTarget integration continuation.");
                 }
@@ -157,11 +174,11 @@ internal class ValueTaskContinuationGenerator<TIntegration, TTarget, TReturn> : 
             try
             {
                 // *
-                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                // Calls the integration continuation. Ordinary exceptions are logged; bubble-up exceptions propagate.
                 // *
                 await _asyncContinuation(target, default, default, in state).ConfigureAwait(_preserveContext);
             }
-            catch (Exception contEx)
+            catch (Exception contEx) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(contEx))
             {
                 IntegrationOptions<TIntegration, TTarget>.LogException(contEx, "Exception occurred when calling the CallTarget integration continuation.");
             }
