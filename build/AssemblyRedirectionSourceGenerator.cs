@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Mono.Cecil;
+using OpenTelemetry.AutoInstrumentation.Build;
 using Serilog;
 
 public static class AssemblyRedirectionSourceGenerator
@@ -15,7 +15,7 @@ public static class AssemblyRedirectionSourceGenerator
 
         var macroName = Path.GetFileNameWithoutExtension(generatedFilePath).ToUpperInvariant();
 
-        var assemblies = new SortedDictionary<int, SortedDictionary<string, AssemblyNameDefinition>>();
+        var assemblies = new SortedDictionary<int, SortedDictionary<string, Version>>();
 
         var folders = new Dictionary<int, string>();
 
@@ -37,16 +37,21 @@ public static class AssemblyRedirectionSourceGenerator
                 continue;
             }
             folders[frameworkVersion] = directory;
-            assemblies[frameworkVersion] = new SortedDictionary<string, AssemblyNameDefinition>();
+            assemblies[frameworkVersion] = new SortedDictionary<string, Version>();
         }
 
         void Process(string fileName, int? framework)
         {
             try
             {
-                using var moduleDef = ModuleDefinition.ReadModule(fileName);
-                var assemblyDef = moduleDef.Assembly.Name!;
-                if (assemblyDef.Name == "netstandard")
+                if (AssemblyManifestReader.ReadIdentity(fileName) is not { } identity)
+                {
+                    Log.Debug("Skipping \"{0}\" couldn't open it as a managed assembly", fileName);
+                    return;
+                }
+
+                var (name, version) = identity;
+                if (name == "netstandard")
                 {
                     // Skip netstandard, since it doesn't need redirection.
                     return;
@@ -54,9 +59,9 @@ public static class AssemblyRedirectionSourceGenerator
 
                 foreach (var keys in framework != null ? (IEnumerable<int>)[framework.Value] : assemblies.Keys)
                 {
-                    assemblies[keys][assemblyDef.Name] = assemblyDef;
-                    Log.Debug("Adding {0} assembly to the redirection map {1}. Targeted version {2}", assemblyDef.Name,
-                        keys, assemblyDef.Version);
+                    assemblies[keys][name] = version;
+                    Log.Debug("Adding {0} assembly to the redirection map {1}. Targeted version {2}", name,
+                        keys, version);
                 }
             }
             catch (BadImageFormatException)
@@ -93,7 +98,7 @@ public static class AssemblyRedirectionSourceGenerator
         Log.Information("Assembly redirection source generated {0}", generatedFilePath);
     }
 
-    private static string GenerateSourceContents(SortedDictionary<int, SortedDictionary<string, AssemblyNameDefinition>> assemblies, string macroName)
+    private static string GenerateSourceContents(SortedDictionary<int, SortedDictionary<string, Version>> assemblies, string macroName)
     {
         #pragma warning disable format
         return
@@ -112,7 +117,7 @@ public static class AssemblyRedirectionSourceGenerator
         #pragma warning restore format
     }
 
-    private static string GenerateEntries(SortedDictionary<int, SortedDictionary<string, AssemblyNameDefinition>> frameworks)
+    private static string GenerateEntries(SortedDictionary<int, SortedDictionary<string, Version>> frameworks)
     {
         var sb = new StringBuilder();
 
@@ -121,10 +126,10 @@ public static class AssemblyRedirectionSourceGenerator
             sb.AppendLine($"    {{ {fx.Key}, {{ \\");
             foreach (var kvp in fx.Value)
             {
-                var v = kvp.Value.Version!;
+                var version = kvp.Value;
                 if (kvp.Key != "OpenTelemetry.AutoInstrumentation")
                 {
-                    sb.AppendLine($"        {{ _W(\"{kvp.Key}\"), {{{v.Major}, {v.Minor}, {v.Build}, {v.Revision}}} }}, \\");
+                    sb.AppendLine($"        {{ _W(\"{kvp.Key}\"), {{{version.Major}, {version.Minor}, {version.Build}, {version.Revision}}} }}, \\");
                 }
                 else
                 {
