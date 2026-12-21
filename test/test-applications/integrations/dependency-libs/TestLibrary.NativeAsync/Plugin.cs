@@ -28,6 +28,7 @@ public sealed class Plugin : IPlugin
             DefinitionsId = "EEC3706304E349A5AF1B8D33E9325EB4",
             Definitions =
             [
+                .. RuntimeAsyncProbeIntegration.GetDefinitions(),
                 new(
                     "TestApplication.NativeAsync",
                     "TestApplication.NativeAsync.RuntimeAsyncTarget",

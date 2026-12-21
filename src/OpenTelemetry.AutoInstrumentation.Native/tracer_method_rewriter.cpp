@@ -152,10 +152,10 @@ HRESULT TracerMethodRewriter::Rewrite(RejitHandlerModule*          moduleHandler
     bool isVoid                                   = (retTypeFlags & TypeFlagVoid) > 0;
     bool isStatic = !(caller->method_signature.CallingConvention() & IMAGE_CEE_CS_CALLCONV_HASTHIS);
 
-    if (isRuntimeAsync && !isStatic && caller->type.valueType)
+    if (isRuntimeAsync && !isStatic && caller->type.valueType &&
+        !tracerTokens->IsRuntimeAsyncValueTypeInstanceMethod(caller))
     {
-        // The `this` argument of a value-type instance method is a byref. Runtime async does not preserve byrefs
-        // across suspension, so the end callback cannot safely reload the instance after an await.
+        // Generic struct instances still cannot be represented safely in the injected local signature.
         Logger::Warn("*** CallTarget_RewriterCallback() skipping method: runtime-async instance methods in a "
                      "ValueType cannot be instrumented. token=",
                      function_token, " caller_name=", caller->type.name, ".", caller->name, "()");
@@ -227,16 +227,18 @@ HRESULT TracerMethodRewriter::Rewrite(RejitHandlerModule*          moduleHandler
     ULONG              exceptionIndex        = static_cast<ULONG>(ULONG_MAX);
     ULONG              callTargetReturnIndex = static_cast<ULONG>(ULONG_MAX);
     ULONG              returnValueIndex      = static_cast<ULONG>(ULONG_MAX);
+    ULONG              valueTypeIndex        = static_cast<ULONG>(ULONG_MAX);
     std::vector<ULONG> additionalLocalIndices(tracerTokens->GetAdditionalLocalsCount(methodArguments));
     mdToken            callTargetStateToken  = mdTokenNil;
     mdToken            exceptionToken        = mdTokenNil;
     mdToken            callTargetReturnToken = mdTokenNil;
     ILInstr*           firstInstruction      = nullptr;
     auto               returnType            = retFuncArg;
-    hr = tracerTokens->ModifyLocalSigAndInitialize(&reWriterWrapper, &returnType, &methodArguments,
-                                                   &callTargetStateIndex, &exceptionIndex, &callTargetReturnIndex,
-                                                   &returnValueIndex, &callTargetStateToken, &exceptionToken,
-                                                   &callTargetReturnToken, &firstInstruction, additionalLocalIndices);
+    hr = tracerTokens->ModifyLocalSigAndInitialize(&reWriterWrapper, &returnType, &methodArguments, caller,
+                                                   &valueTypeIndex, &callTargetStateIndex, &exceptionIndex,
+                                                   &callTargetReturnIndex, &returnValueIndex, &callTargetStateToken,
+                                                   &exceptionToken, &callTargetReturnToken, &firstInstruction,
+                                                   additionalLocalIndices);
     if (FAILED(hr))
     {
         // Signature/local modification failed (e.g. the method's signature is too large to
@@ -320,6 +322,13 @@ HRESULT TracerMethodRewriter::Rewrite(RejitHandlerModule*          moduleHandler
                     // This problem doesn't occur on a class type because we can always relay in the
                     // object type.
                     return S_FALSE;
+                }
+
+                if (tracerTokens->IsRuntimeAsyncValueTypeInstanceMethod(caller))
+                {
+                    // Keep a copy of `this`; a byref does not survive suspension.
+                    reWriterWrapper.StLocal(valueTypeIndex);
+                    reWriterWrapper.LoadLocal(valueTypeIndex);
                 }
             }
         }
@@ -569,6 +578,11 @@ HRESULT TracerMethodRewriter::Rewrite(RejitHandlerModule*          moduleHandler
         if (callerTypeToken == mdTokenNil)
         {
             endMethodTryStartInstr = reWriterWrapper.LoadNull();
+        }
+        else if (tracerTokens->IsRuntimeAsyncValueTypeInstanceMethod(caller))
+        {
+            // Use the prologue's copy instead of reloading the byref `this` after an await.
+            endMethodTryStartInstr = reWriterWrapper.LoadLocal(valueTypeIndex);
         }
         else
         {

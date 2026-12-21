@@ -80,7 +80,18 @@ internal static class RuntimeAsyncEndMethodHandler<TIntegration, TTarget, TDecla
             return CallTargetReturn.GetDefault();
         }
 
-        OnAsyncMethodEnd?.Invoke(instance, null, exception, in state);
+        if (OnAsyncMethodEnd is not null)
+        {
+            // A failing async callback must not skip OnMethodEnd, unless the exception must bubble up.
+            try
+            {
+                OnAsyncMethodEnd(instance, null, exception, in state);
+            }
+            catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
+            {
+                IntegrationOptions<TIntegration, TTarget>.LogException(ex);
+            }
+        }
 
         if (OnMethodEnd is not null)
         {

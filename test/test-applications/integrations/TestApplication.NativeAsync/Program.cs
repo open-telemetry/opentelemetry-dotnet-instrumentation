@@ -15,9 +15,10 @@ internal static class Program
     {
         ConsoleHelper.WriteSplashScreen(args);
         VerifyCompilationModes();
+        await RuntimeAsyncCallTargetTests.RunAsync().ConfigureAwait(false);
 
         EnsureEqual(42, await new RuntimeAsyncStructTarget(41).TaskOfTAsync().ConfigureAwait(false));
-        EnsureEqual(false, RuntimeAsyncStructTarget.WasInstrumented);
+        EnsureEqual(true, RuntimeAsyncStructTarget.WasInstrumented);
 
         var runtimeTarget = new RuntimeAsyncTarget();
         await RuntimeAsyncTarget.TaskAsync().ConfigureAwait(false);

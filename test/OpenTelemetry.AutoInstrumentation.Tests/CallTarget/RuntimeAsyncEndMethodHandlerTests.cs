@@ -114,6 +114,95 @@ public sealed class RuntimeAsyncEndMethodHandlerTests
         Assert.Same(exception, observed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NonGenericThrowingAsyncCallbackStillRunsOnMethodEnd(bool targetThrows)
+    {
+        var exception = targetThrows ? new InvalidOperationException("target failure") : null;
+        var state = CallTargetState.GetDefault();
+        ThrowingNonGenericAsyncEndIntegration.CallbackException = new InvalidOperationException("callback failure");
+        ThrowingNonGenericAsyncEndIntegration.ReturnValue = null;
+
+        CallTargetInvoker.EndMethodRuntimeAsync<ThrowingNonGenericAsyncEndIntegration, Target, Task>(
+            new Target(), exception, in state);
+
+        var received = Assert.IsAssignableFrom<Task>(ThrowingNonGenericAsyncEndIntegration.ReturnValue);
+        if (exception is null)
+        {
+            Assert.True(received.IsCompletedSuccessfully);
+        }
+        else
+        {
+            var observed = await Assert.ThrowsAsync<InvalidOperationException>(() => received);
+            Assert.Same(exception, observed);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GenericThrowingAsyncCallbackPreservesResultAndStillRunsOnMethodEnd(bool targetThrows)
+    {
+        var exception = targetThrows ? new InvalidOperationException("target failure") : null;
+        var state = CallTargetState.GetDefault();
+        ThrowingGenericAsyncEndIntegration.CallbackException = new InvalidOperationException("callback failure");
+        ThrowingGenericAsyncEndIntegration.ReturnValue = null;
+
+        var result = CallTargetInvoker.EndMethodRuntimeAsync<ThrowingGenericAsyncEndIntegration, Target, int, Task<int>>(
+            new Target(), 42, exception, in state);
+
+        Assert.Equal(42, result.GetReturnValue());
+        var received = Assert.IsAssignableFrom<Task<int>>(ThrowingGenericAsyncEndIntegration.ReturnValue);
+        if (exception is null)
+        {
+            Assert.Equal(42, await received.ConfigureAwait(true));
+        }
+        else
+        {
+            var observed = await Assert.ThrowsAsync<InvalidOperationException>(() => received);
+            Assert.Same(exception, observed);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonGenericAsyncCallbackBubbleUpExceptionPropagates(bool wrapped)
+    {
+        var state = CallTargetState.GetDefault();
+        var bubbleUp = new CallTargetBubbleUpException("bubble up");
+        Exception exception = wrapped ? new InvalidOperationException("wrapper", bubbleUp) : bubbleUp;
+        ThrowingNonGenericAsyncEndIntegration.CallbackException = exception;
+        ThrowingNonGenericAsyncEndIntegration.ReturnValue = null;
+
+        var observed = Record.Exception(() =>
+            CallTargetInvoker.EndMethodRuntimeAsync<ThrowingNonGenericAsyncEndIntegration, Target, Task>(
+                new Target(), null, in state));
+
+        Assert.Same(exception, observed);
+        Assert.Null(ThrowingNonGenericAsyncEndIntegration.ReturnValue);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GenericAsyncCallbackBubbleUpExceptionPropagates(bool wrapped)
+    {
+        var state = CallTargetState.GetDefault();
+        var bubbleUp = new CallTargetBubbleUpException("bubble up");
+        Exception exception = wrapped ? new InvalidOperationException("wrapper", bubbleUp) : bubbleUp;
+        ThrowingGenericAsyncEndIntegration.CallbackException = exception;
+        ThrowingGenericAsyncEndIntegration.ReturnValue = null;
+
+        var observed = Record.Exception(() =>
+            CallTargetInvoker.EndMethodRuntimeAsync<ThrowingGenericAsyncEndIntegration, Target, int, Task<int>>(
+                new Target(), 42, null, in state));
+
+        Assert.Same(exception, observed);
+        Assert.Null(ThrowingGenericAsyncEndIntegration.ReturnValue);
+    }
+
     [Fact]
     public void HelperCreatesCanceledDeclaredReturns()
     {
@@ -363,6 +452,38 @@ public sealed class RuntimeAsyncEndMethodHandlerTests
         {
             AsyncCalls++;
             return Task.FromResult(returnValue);
+        }
+    }
+
+    private sealed class ThrowingNonGenericAsyncEndIntegration
+    {
+        internal static Exception CallbackException { get; set; } = null!;
+
+        internal static Task? ReturnValue { get; set; }
+
+        internal static object? OnAsyncMethodEnd<TTarget>(TTarget instance, object? returnValue, Exception? exception, in CallTargetState state)
+            => throw CallbackException;
+
+        internal static CallTargetReturn<Task> OnMethodEnd<TTarget>(TTarget instance, Task returnValue, Exception? exception, in CallTargetState state)
+        {
+            ReturnValue = returnValue;
+            return new CallTargetReturn<Task>(returnValue);
+        }
+    }
+
+    private sealed class ThrowingGenericAsyncEndIntegration
+    {
+        internal static Exception CallbackException { get; set; } = null!;
+
+        internal static Task<int>? ReturnValue { get; set; }
+
+        internal static int OnAsyncMethodEnd<TTarget>(TTarget instance, int returnValue, Exception? exception, in CallTargetState state)
+            => throw CallbackException;
+
+        internal static CallTargetReturn<Task<int>> OnMethodEnd<TTarget>(TTarget instance, Task<int> returnValue, Exception? exception, in CallTargetState state)
+        {
+            ReturnValue = returnValue;
+            return new CallTargetReturn<Task<int>>(returnValue);
         }
     }
 

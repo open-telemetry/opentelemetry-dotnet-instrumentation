@@ -53,12 +53,19 @@ private:
     mdMemberRef GetCallTargetReturnValueDefaultMemberRef(mdTypeSpec callTargetReturnTypeSpec);
     mdMethodSpec GetCallTargetDefaultValueMethodSpec(const TypeSignature* methodArgument);
 
-    HRESULT ModifyLocalSig(ILRewriter* reWriter, TypeSignature* methodReturnValue,
+    HRESULT ModifyLocalSig(ILRewriter*                       reWriter,
+                           TypeSignature*                    methodReturnValue,
                            const std::vector<TypeSignature>* methodTypeArguments,
-                           ULONG* callTargetStateIndex,
-                           ULONG* exceptionIndex, ULONG* callTargetReturnIndex, ULONG* returnValueIndex,
-                           mdToken* callTargetStateToken, mdToken* exceptionToken, mdToken* callTargetReturnToken,
-                           std::vector<ULONG>& additionalLocalIndices);
+                           FunctionInfo*                     caller,
+                           ULONG*                            valueTypeIndex,
+                           ULONG*                            callTargetStateIndex,
+                           ULONG*                            exceptionIndex,
+                           ULONG*                            callTargetReturnIndex,
+                           ULONG*                            returnValueIndex,
+                           mdToken*                          callTargetStateToken,
+                           mdToken*                          exceptionToken,
+                           mdToken*                          callTargetReturnToken,
+                           std::vector<ULONG>&               additionalLocalIndices);
 
     HRESULT WriteBeginMethodWithArgumentsArray(void* rewriterWrapperPtr, mdTypeRef integrationTypeRef,
                                                const TypeInfo* currentType, ILInstr** instruction);
@@ -106,13 +113,22 @@ public:
     mdAssemblyRef GetCorLibAssemblyRef();
     mdToken GetCurrentTypeRef(const TypeInfo* currentType, bool& isValueType);
 
-    HRESULT ModifyLocalSigAndInitialize(void* rewriterWrapperPtr, TypeSignature* methodReturnType,
+    bool IsRuntimeAsyncValueTypeInstanceMethod(FunctionInfo* caller);
+
+    HRESULT ModifyLocalSigAndInitialize(void*                             rewriterWrapperPtr,
+                                        TypeSignature*                    methodReturnType,
                                         const std::vector<TypeSignature>* methodTypeArguments,
-                                        ULONG* callTargetStateIndex, ULONG* exceptionIndex,
-                                        ULONG* callTargetReturnIndex, ULONG* returnValueIndex,
-                                        mdToken* callTargetStateToken, mdToken* exceptionToken,
-                                        mdToken* callTargetReturnToken, ILInstr** firstInstruction,
-                                        std::vector<ULONG>& additionalLocalIndices);
+                                        FunctionInfo*                     caller,
+                                        ULONG*                            valueTypeIndex,
+                                        ULONG*                            callTargetStateIndex,
+                                        ULONG*                            exceptionIndex,
+                                        ULONG*                            callTargetReturnIndex,
+                                        ULONG*                            returnValueIndex,
+                                        mdToken*                          callTargetStateToken,
+                                        mdToken*                          exceptionToken,
+                                        mdToken*                          callTargetReturnToken,
+                                        ILInstr**                         firstInstruction,
+                                        std::vector<ULONG>&               additionalLocalIndices);
 
     HRESULT WriteCallTargetReturnGetReturnValue(void* rewriterWrapperPtr, mdTypeSpec callTargetReturnTypeSpec,
                                                 ILInstr** instruction);
