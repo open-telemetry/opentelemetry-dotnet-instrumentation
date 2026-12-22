@@ -48,6 +48,7 @@ public class KafkaInstrumentationTests
         {
             appDomain.FirstChanceException -= onFirstChanceException;
         }
+
         using var activity = state.Activity;
         Assert.NotNull(activity);
         Assert.Empty(exceptions);
@@ -68,8 +69,8 @@ public class KafkaInstrumentationTests
         Assert.Null(result);
         Assert.True(activity.IsStopped);
         Assert.Equal(hasException ? ActivityStatusCode.Error : ActivityStatusCode.Unset, activity.Status);
-        Assert.Null(activity.GetTagItem("messaging.kafka.destination.partition"));
-        Assert.Null(activity.GetTagItem("messaging.kafka.message.offset"));
+        Assert.Null(activity.GetTagItem("messaging.destination.partition.id"));
+        Assert.Null(activity.GetTagItem("messaging.kafka.offset"));
     }
 
     [Theory]
@@ -92,10 +93,11 @@ public class KafkaInstrumentationTests
         {
             Assert.Null(await generator.SetContinuation(new object(), task, null, in state)!.ConfigureAwait(true));
         }
+
         Assert.True(activity.IsStopped);
         Assert.Equal(hasException ? ActivityStatusCode.Error : ActivityStatusCode.Unset, activity.Status);
-        Assert.Null(activity.GetTagItem("messaging.kafka.destination.partition"));
-        Assert.Null(activity.GetTagItem("messaging.kafka.message.offset"));
+        Assert.Null(activity.GetTagItem("messaging.destination.partition.id"));
+        Assert.Null(activity.GetTagItem("messaging.kafka.offset"));
     }
 
     [Fact]
@@ -110,10 +112,9 @@ public class KafkaInstrumentationTests
         Assert.Same(deliveryResult, await generator.SetContinuation(new object(), task, null, in state)!.ConfigureAwait(true));
         Assert.True(activity.IsStopped);
         Assert.Equal(ActivityStatusCode.Unset, activity.Status);
-        Assert.Equal(2, activity.GetTagItem("messaging.kafka.destination.partition"));
-        Assert.Equal(42L, activity.GetTagItem("messaging.kafka.message.offset"));
+        Assert.Equal("2", activity.GetTagItem("messaging.destination.partition.id"));
+        Assert.Equal(42L, activity.GetTagItem("messaging.kafka.offset"));
     }
-
 
     [Theory]
     [InlineData("abc")]
@@ -206,28 +207,11 @@ public class KafkaInstrumentationTests
             consumeResult.Topic = "test-topic";
             KafkaInstrumentation.EndConsumerActivity(activity, consumeResult);
         }
+
         var actual = Assert.IsType<string>(activity.GetTagItem("messaging.kafka.message.key"));
         Assert.Equal(new string('a', MaxMessageKeyLength), actual);
         Assert.Same(key, message.Key);
     }
-    private static ContinuationGenerator<object, Task<DeliveryResult>> CreateProduceAsyncContinuation()
-    {
-        var generatorType = typeof(TaskContinuationGenerator<,,,>).MakeGenericType(
-            typeof(ProducerProduceAsyncIntegration), typeof(object), typeof(Task<DeliveryResult>), typeof(DeliveryResult));
-        return (ContinuationGenerator<object, Task<DeliveryResult>>)Activator.CreateInstance(generatorType)!;
-    }
-    private readonly struct TestPartition(int value)
-    {
-        public int Value { get; } = value;
-    }
-    private readonly struct TestOffset(long value)
-    {
-        public long Value { get; } = value;
-    }
-    private sealed class DeliveryResult
-    {
-        public TestPartition Partition { get; set; }
-        public TestOffset Offset { get; set; }
 
     [Fact]
     public void ProducerActivityUsesSemanticConventionsV1440()
@@ -324,6 +308,13 @@ public class KafkaInstrumentationTests
             activity.GetTagItem("error.type"));
     }
 
+    private static ContinuationGenerator<object, Task<DeliveryResult>> CreateProduceAsyncContinuation()
+    {
+        var generatorType = typeof(TaskContinuationGenerator<,,,>).MakeGenericType(
+            typeof(ProducerProduceAsyncIntegration), typeof(object), typeof(Task<DeliveryResult>), typeof(DeliveryResult));
+        return (ContinuationGenerator<object, Task<DeliveryResult>>)Activator.CreateInstance(generatorType)!;
+    }
+
     private static ActivityListener CreateListener()
     {
         var listener = new ActivityListener
@@ -335,6 +326,22 @@ public class KafkaInstrumentationTests
         return listener;
     }
 
+    private readonly struct TestPartition(int value)
+    {
+        public int Value { get; } = value;
+    }
+
+    private readonly struct TestOffset(long value)
+    {
+        public long Value { get; } = value;
+    }
+
+    private sealed class DeliveryResult
+    {
+        public TestPartition Partition { get; set; }
+        public TestOffset Offset { get; set; }
+    }
+
 #pragma warning disable CA1032, CA1064, RCS1194 // Test-only exception; stands in for ProduceException<TKey, TValue>.
     private sealed class GenericFailureStub<TKey, TValue> : Exception
     {
@@ -344,8 +351,10 @@ public class KafkaInstrumentationTests
     private sealed class NamedClientStub : INamedClient
     {
         public NamedClientStub(string name) => Name = name;
+
         public string Name { get; }
     }
+
     private sealed class TopicPartitionStub : ITopicPartition
     {
         public TopicPartitionStub(string? topic, int partition)
@@ -353,9 +362,11 @@ public class KafkaInstrumentationTests
             Topic = topic;
             Partition = new Partition { Value = partition };
         }
+
         public string? Topic { get; }
         public Partition Partition { get; }
     }
+
     private sealed class KafkaMessageStub : IKafkaMessage
     {
         public KafkaMessageStub(object? key, object? value)
@@ -363,10 +374,12 @@ public class KafkaInstrumentationTests
             Key = key;
             Value = value;
         }
+
         public object? Key { get; }
         public object? Value { get; set; }
         public IHeaders? Headers { get; set; }
     }
+
     private sealed class ConsumeResultStub : IConsumeResult
     {
         public ConsumeResultStub(string? topic, int partition, long offset, IKafkaMessage? message)
@@ -376,12 +389,14 @@ public class KafkaInstrumentationTests
             Offset = new Offset { Value = offset };
             Message = message;
         }
+
         public IKafkaMessage? Message { get; }
         public string? Topic { get; set; }
         public Offset Offset { get; set; }
         public Partition Partition { get; set; }
         public bool IsPartitionEOF { get; set; }
     }
+
     private sealed class DeliveryResultStub : IDeliveryResult
     {
         public DeliveryResultStub(int partition, long offset)
@@ -389,6 +404,7 @@ public class KafkaInstrumentationTests
             Partition = new Partition { Value = partition };
             Offset = new Offset { Value = offset };
         }
+
         public Partition Partition { get; set; }
         public Offset Offset { get; set; }
     }
