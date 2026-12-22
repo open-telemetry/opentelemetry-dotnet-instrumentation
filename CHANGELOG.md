@@ -22,6 +22,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Preserve async target results, cleanup, and bubble-up exceptions when CallTarget
+  continuation callbacks fail.
+
 ## [v1.21.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.21.0)
 
 ### Added
