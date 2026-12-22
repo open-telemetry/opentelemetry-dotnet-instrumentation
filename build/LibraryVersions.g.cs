@@ -193,6 +193,7 @@ public static partial class LibraryVersion
             [
                 new("2.13.26"),
                 new("3.5.15", supportedFrameworks: [ "net11.0", "net10.0" ]),
+                new("3.6.0", supportedFrameworks: [ "net11.0", "net10.0" ]),
             ]
         },
         {

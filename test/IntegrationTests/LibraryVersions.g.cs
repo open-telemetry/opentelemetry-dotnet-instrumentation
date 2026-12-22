@@ -430,6 +430,9 @@ public static partial class LibraryVersion
 #if NET11_0 || NET10_0
                 "3.5.15",
 #endif
+#if NET11_0 || NET10_0
+                "3.6.0",
+#endif
 #endif
             ];
             return theoryData;
