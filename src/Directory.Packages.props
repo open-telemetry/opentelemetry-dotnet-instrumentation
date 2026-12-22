@@ -29,8 +29,8 @@
     <PackageVersion Include="OpenTracing" Version="0.12.1" />
   </ItemGroup>
   <ItemGroup Label="Versions from SourceGenerators.csproj">
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
   <Import Project="CommonExcludedAssets.Packages.props" />
 </Project>
