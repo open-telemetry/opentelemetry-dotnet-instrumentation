@@ -37,6 +37,26 @@ internal sealed class RuntimeAsyncTarget
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public async Task TaskWithThrowingCallbackAsync(bool suspend)
+    {
+        if (suspend)
+        {
+            await Task.Delay(_asyncDelay).ConfigureAwait(false);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public async Task<int> TaskOfTWithThrowingCallbackAsync(bool suspend)
+    {
+        if (suspend)
+        {
+            await Task.Delay(_asyncDelay).ConfigureAwait(false);
+        }
+
+        return 42;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public async Task<int> FaultedTaskOfTWithOnMethodEndAsync()
     {
         await Task.Delay(_asyncDelay).ConfigureAwait(false);

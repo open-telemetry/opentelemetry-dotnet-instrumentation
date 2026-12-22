@@ -82,7 +82,16 @@ internal static class RuntimeAsyncEndMethodHandler<TIntegration, TTarget, TRetur
 
         if (OnAsyncMethodEnd is not null)
         {
-            returnValue = OnAsyncMethodEnd(instance, returnValue, exception, in state);
+            // Preserve the original result and still run OnMethodEnd if the async callback fails.
+            // Exceptions that must bubble up are allowed to propagate.
+            try
+            {
+                returnValue = OnAsyncMethodEnd(instance, returnValue, exception, in state);
+            }
+            catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
+            {
+                IntegrationOptions<TIntegration, TTarget>.LogException(ex);
+            }
         }
 
         if (OnMethodEnd is not null)

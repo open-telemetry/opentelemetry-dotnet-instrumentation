@@ -35,6 +35,7 @@ public class NativeAsyncTests : TestHelper
             "RuntimeAsync-ValueTask",
             "RuntimeAsync-ValueTaskOfT",
             "RuntimeAsync-GenericTask",
+            "RuntimeAsync-StructTaskOfT",
             "ConventionalAsync-Task",
             "ConventionalAsync-TaskOfT",
             "ConventionalAsync-ValueTask",

@@ -24,6 +24,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 - Preserve async target results, cleanup, and bubble-up exceptions when CallTarget
   continuation callbacks fail.
+- Run `OnMethodEnd` callbacks after ordinary `OnAsyncMethodEnd` callback failures
+  when instrumenting runtime-async methods, preserving the original result.
+- Preserve struct instances across suspension when instrumenting runtime-async methods.
 
 ## [v1.21.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.21.0)
 

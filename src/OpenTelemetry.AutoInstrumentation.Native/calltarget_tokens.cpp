@@ -6,6 +6,7 @@
 #include "il_rewriter_wrapper.h"
 #include "logger.h"
 #include "module_metadata.h"
+#include "runtime_async.h"
 #include "otel_profiler_constants.h"
 
 #ifndef _WIN32
@@ -378,6 +379,8 @@ mdMethodSpec CallTargetTokens::GetCallTargetDefaultValueMethodSpec(const TypeSig
 HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWriter,
                                          TypeSignature*                    methodReturnValue,
                                          const std::vector<TypeSignature>* methodTypeArguments,
+                                         FunctionInfo*                     caller,
+                                         ULONG*                            valueTypeIndex,
                                          ULONG*                            callTargetStateIndex,
                                          ULONG*                            exceptionIndex,
                                          ULONG*                            callTargetReturnIndex,
@@ -423,7 +426,17 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
 
     constexpr ULONG variableNumber        = 3;
     const auto      additionalLocalsCount = GetAdditionalLocalsCount(*methodTypeArguments);
-    ULONG           newLocalsCount        = variableNumber + static_cast<ULONG>(additionalLocalsCount);
+    // A struct instance's byref `this` cannot be reloaded after runtime-async suspension.
+    // Reserve a value-type local for a copy used by the end callback.
+    const bool hasValueTypeLocal = IsRuntimeAsyncValueTypeInstanceMethod(caller);
+    ULONG    newLocalsCount = variableNumber + static_cast<ULONG>(additionalLocalsCount) + (hasValueTypeLocal ? 1 : 0);
+    unsigned valueTypeRefBuffer = 0;
+    ULONG    valueTypeRefSize   = 0;
+    if (hasValueTypeLocal)
+    {
+        bool isValueType = true;
+        valueTypeRefSize = CorSigCompressToken(GetCurrentTypeRef(&caller->type, isValueType), &valueTypeRefBuffer);
+    }
 
     // Gets the calltarget state type buffer and size
     unsigned callTargetStateTypeRefBuffer;
@@ -472,6 +485,7 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
     // New signature size
     ULONG newSignatureSize   = originalSignatureSize + returnSignatureTypeSize + (1 + exTypeRefSize) +
                                callTargetReturnSizeForNewSignature + (1 + callTargetStateTypeRefSize);
+    newSignatureSize += hasValueTypeLocal ? 1 + valueTypeRefSize : 0;
     ULONG newSignatureOffset = 0;
 
     ULONG    oldLocalsBuffer;
@@ -543,6 +557,13 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
         newSignatureOffset += callTargetReturnSize;
     }
 
+    if (hasValueTypeLocal)
+    {
+        newSignatureBuffer[newSignatureOffset++] = ELEMENT_TYPE_VALUETYPE;
+        memcpy(&newSignatureBuffer[newSignatureOffset], &valueTypeRefBuffer, valueTypeRefSize);
+        newSignatureOffset += valueTypeRefSize;
+    }
+
     // Additional locals provided by the concrete CallTarget token implementation.
     AddAdditionalLocals(methodReturnValue, methodTypeArguments, newSignatureBuffer, newSignatureOffset,
                         newSignatureSize);
@@ -578,7 +599,7 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
     *callTargetStateToken         = callTargetStateTypeRef;
     *exceptionToken               = exTypeRef;
     *callTargetReturnToken        = callTargetReturn;
-    const auto indexStart         = variableNumber + static_cast<ULONG>(additionalLocalsCount);
+    const auto indexStart = variableNumber + static_cast<ULONG>(additionalLocalsCount) + (hasValueTypeLocal ? 1 : 0);
     auto       currentIndexOffset = indexStart;
 
     if (returnSignatureType != nullptr)
@@ -591,6 +612,11 @@ HRESULT CallTargetTokens::ModifyLocalSig(ILRewriter*                       reWri
     }
     *exceptionIndex        = newLocalsCount - currentIndexOffset--;
     *callTargetReturnIndex = newLocalsCount - currentIndexOffset--;
+
+    if (hasValueTypeLocal)
+    {
+        *valueTypeIndex = newLocalsCount - currentIndexOffset--;
+    }
 
     for (size_t i = 0; i < additionalLocalIndices.size(); i++)
     {
@@ -917,9 +943,19 @@ mdAssemblyRef CallTargetTokens::GetCorLibAssemblyRef()
     return corLibAssemblyRef;
 }
 
+bool CallTargetTokens::IsRuntimeAsyncValueTypeInstanceMethod(FunctionInfo* caller)
+{
+    bool isValueType = caller->type.valueType;
+    return isValueType && !caller->type.isGeneric && IsMiAsync(caller->method_impl_flags) &&
+           (caller->method_signature.CallingConvention() & IMAGE_CEE_CS_CALLCONV_HASTHIS) &&
+           GetCurrentTypeRef(&caller->type, isValueType) != mdTokenNil;
+}
+
 HRESULT CallTargetTokens::ModifyLocalSigAndInitialize(void*                             rewriterWrapperPtr,
                                                       TypeSignature*                    methodReturnType,
                                                       const std::vector<TypeSignature>* methodTypeArguments,
+                                                      FunctionInfo*                     caller,
+                                                      ULONG*                            valueTypeIndex,
                                                       ULONG*                            callTargetStateIndex,
                                                       ULONG*                            exceptionIndex,
                                                       ULONG*                            callTargetReturnIndex,
@@ -933,9 +969,10 @@ HRESULT CallTargetTokens::ModifyLocalSigAndInitialize(void*                     
     ILRewriterWrapper* rewriterWrapper = (ILRewriterWrapper*)rewriterWrapperPtr;
 
     // Modify the Local Var Signature of the method
-    auto hr = ModifyLocalSig(rewriterWrapper->GetILRewriter(), methodReturnType, methodTypeArguments,
-                             callTargetStateIndex, exceptionIndex, callTargetReturnIndex, returnValueIndex,
-                             callTargetStateToken, exceptionToken, callTargetReturnToken, additionalLocalIndices);
+    auto hr =
+        ModifyLocalSig(rewriterWrapper->GetILRewriter(), methodReturnType, methodTypeArguments, caller, valueTypeIndex,
+                       callTargetStateIndex, exceptionIndex, callTargetReturnIndex, returnValueIndex,
+                       callTargetStateToken, exceptionToken, callTargetReturnToken, additionalLocalIndices);
 
     if (FAILED(hr))
     {
