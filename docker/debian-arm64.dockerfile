@@ -23,7 +23,7 @@ ARG LIBSTDCXX6_VERSION=12.2.0-14+deb12u1
 # renovate: datasource=deb depName=make
 ARG MAKE_VERSION=4.3-4.1
 # renovate: datasource=deb depName=zlib1g
-ARG ZLIB1G_VERSION=1:1.2.13.dfsg-1
+ARG ZLIB1G_VERSION=1:1.2.13.dfsg-1+deb12u1
 
 RUN apt-get update && \
     apt-get install -y \
