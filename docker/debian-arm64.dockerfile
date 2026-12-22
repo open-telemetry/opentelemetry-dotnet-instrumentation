@@ -1,4 +1,4 @@
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 # renovate: datasource=deb depName=bash
 ARG BASH_VERSION=5.2.15-2+b13
@@ -23,7 +23,7 @@ ARG LIBSTDCXX6_VERSION=12.2.0-14+deb12u1
 # renovate: datasource=deb depName=make
 ARG MAKE_VERSION=4.3-4.1
 # renovate: datasource=deb depName=zlib1g
-ARG ZLIB1G_VERSION=1:1.2.13.dfsg-1
+ARG ZLIB1G_VERSION=1:1.2.13.dfsg-1+deb12u1
 
 RUN apt-get update && \
     apt-get install -y \
