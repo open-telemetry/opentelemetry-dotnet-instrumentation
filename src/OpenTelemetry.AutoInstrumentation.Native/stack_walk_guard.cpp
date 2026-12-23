@@ -43,41 +43,6 @@ bool ShouldProbeCloseHandle(const ThreadOperations& operations) noexcept
 }
 } // namespace
 
-const char* StackWalkGuard::ProbeResultName(ProbeResult result) noexcept
-{
-    switch (result)
-    {
-        case ProbeResult::Success:
-            return "Success";
-        case ProbeResult::Failed:
-            return "Failed";
-        case ProbeResult::Stopping:
-            return "Stopping";
-        case ProbeResult::ThreadExited:
-            return "ThreadExited";
-        case ProbeResult::ContextTimeout:
-            return "ContextTimeout";
-        case ProbeResult::HeapOrStlLockTimeout:
-            return "HeapOrStlLockTimeout";
-        case ProbeResult::CloseHandleProbeTimeout:
-            return "CloseHandleProbeTimeout";
-        case ProbeResult::CanaryDssTimeout:
-            return "CanaryDssTimeout";
-#if defined(_M_AMD64)
-        case ProbeResult::RtlLookupTimeout:
-            return "RtlLookupTimeout";
-        case ProbeResult::ClrIpMapTimeout:
-            return "ClrIpMapTimeout";
-        case ProbeResult::LoaderLockTimeout:
-            return "LoaderLockTimeout";
-        case ProbeResult::RtlUnwindTimeout:
-            return "RtlUnwindTimeout";
-#endif
-        default:
-            return "Unknown";
-    }
-}
-
 StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage stage) noexcept
 {
     switch (stage)

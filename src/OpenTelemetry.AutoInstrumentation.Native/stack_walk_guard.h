@@ -61,8 +61,6 @@ public:
 #endif
     };
 
-    static const char* ProbeResultName(ProbeResult result) noexcept;
-
     StackWalkGuard(IProfilerApi*             profilerApi,
                    std::chrono::milliseconds probe_timeout,
                    ThreadOperations          threadOperations = {});
