@@ -6,6 +6,7 @@ OTEL
 OTLP
 parentbased
 tracecontext
+tracestate
 traceidratio
 triager
 Zipkin

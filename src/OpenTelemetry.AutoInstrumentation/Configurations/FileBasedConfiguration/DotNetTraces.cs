@@ -197,6 +197,18 @@ internal class DotNetTraces
 #endif
 
     /// <summary>
+    /// Gets or sets the IBM MQ (XMS.NET) traces instrumentation configuration.
+    /// </summary>
+    [YamlMember(Alias = "xms")]
+    public XmsConfiguration? Xms { get; set; }
+
+    /// <summary>
+    /// Gets or sets the IBM MQ (IBM MQ classes for .NET) traces instrumentation configuration.
+    /// </summary>
+    [YamlMember(Alias = "wmq")]
+    public WmqConfiguration? Wmq { get; set; }
+
+    /// <summary>
     /// Returns the list of enabled traces instrumentations.
     /// </summary>
     public IReadOnlyList<TracerInstrumentation> GetEnabledInstrumentations()

@@ -32,6 +32,8 @@ internal class InstrumentationOptions
         NpgsqlContextPropagation = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.NpgsqlContextPropagation) ?? false;
         OracleMdaDatabaseOpenTelemetryTracing = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.OracleMdaDatabaseOpenTelemetryTracing) ?? true;
         OracleMdaSetDbStatementForText = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.OracleMdaSetDbStatementForText) ?? false;
+        XmsExperimentalSpanAttributes = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.XmsExperimentalSpanAttributes) ?? false;
+        WmqExperimentalSpanAttributes = configuration.GetBool(ConfigurationKeys.Traces.InstrumentationOptions.WmqExperimentalSpanAttributes) ?? false;
     }
 
     internal InstrumentationOptions(DotNetTraces? instrumentationConfiguration, bool failFast)
@@ -85,6 +87,16 @@ internal class InstrumentationOptions
             {
                 OracleMdaDatabaseOpenTelemetryTracing = instrumentationConfiguration.OracleMda.DatabaseOpenTelemetryTracing;
                 OracleMdaSetDbStatementForText = instrumentationConfiguration.OracleMda.SetDbStatementForText;
+            }
+
+            if (instrumentationConfiguration.Xms != null)
+            {
+                XmsExperimentalSpanAttributes = instrumentationConfiguration.Xms.ExperimentalSpanAttributes;
+            }
+
+            if (instrumentationConfiguration.Wmq != null)
+            {
+                WmqExperimentalSpanAttributes = instrumentationConfiguration.Wmq.ExperimentalSpanAttributes;
             }
         }
     }
@@ -164,6 +176,18 @@ internal class InstrumentationOptions
     /// Gets a value indicating whether text query in Oracle Client can be passed as a db.statement tag.
     /// </summary>
     public bool OracleMdaSetDbStatementForText { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the IBM MQ (XMS) instrumentation should set experimental span
+    /// attributes, including <c>ibm.mq.queue_manager.id</c>.
+    /// </summary>
+    public bool XmsExperimentalSpanAttributes { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the IBM MQ (IBM MQ classes for .NET) instrumentation should set
+    /// experimental span attributes, including <c>ibm.mq.queue_manager.id</c>.
+    /// </summary>
+    public bool WmqExperimentalSpanAttributes { get; }
 
 #if NETFRAMEWORK
     private static bool GetSqlClientNetFxExperimentalContextPropagation(Configuration configuration)

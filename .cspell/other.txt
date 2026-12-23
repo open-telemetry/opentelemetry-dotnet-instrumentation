@@ -1,7 +1,11 @@
+amqmdnet
+amqmdnetstd
+amqmxmsstd
 appcmd
 AWSSDK
 AZUREAPPSERVICE
 AZURECONTAINERAPPS
+Backout
 bazel
 bazelized
 bazelversion
@@ -25,6 +29,8 @@ envvars
 GRPCNETCLIENT
 HKLM
 HTTPCLIENT
+IBMMQ
+IBMXMS
 ifdef
 ILOGGER
 inetsrv
@@ -38,6 +44,11 @@ metricsexporter
 mkdir
 mktemp
 monocytogenes
+MQGMO
+MQINQ
+MQPUT
+MQRC
+MQRFH
 MSMQ
 MSYS
 myapp
@@ -59,6 +70,7 @@ parameterless
 pipefail
 portfile
 PROCESSRUNTIME
+PROPCTL
 proto
 protobuf
 protos
