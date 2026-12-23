@@ -105,14 +105,17 @@ internal class OpenTelemetryLog4NetAppender
             renderedMessage = loggingEvent.RenderedMessage;
         }
 
+        var exception = loggingEvent.ExceptionObject;
+        var properties = LogExceptionAttributes.ApplyPropertyPrecedence(ref exception, GetProperties(loggingEvent, renderedMessage is not null));
+
         logEmitter(
             logger,
             format ?? loggingEvent.RenderedMessage,
             loggingEvent.TimeStampUtc,
             loggingEvent.Level.Name,
             mappedLogLevel,
-            loggingEvent.ExceptionObject,
-            GetProperties(loggingEvent, renderedMessage is not null),
+            exception,
+            properties,
             Activity.Current,
             args,
             renderedMessage);

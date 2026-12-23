@@ -87,3 +87,18 @@ internal struct LoggingLevel
     /// </summary>
     public string Name;
 }
+
+/// <summary>
+/// Duck typing struct that wraps NLog's Logger.
+///
+/// Based on: https://github.com/NLog/NLog/blob/master/src/NLog/Logger.cs
+/// </summary>
+[DuckCopy]
+internal struct ILoggerProperties
+{
+    /// <summary>
+    /// Gets the properties added by Logger.WithProperty. Read from the field, because the Properties getter allocates.
+    /// </summary>
+    [DuckField(Name = "_contextProperties")]
+    public object? ContextProperties;
+}

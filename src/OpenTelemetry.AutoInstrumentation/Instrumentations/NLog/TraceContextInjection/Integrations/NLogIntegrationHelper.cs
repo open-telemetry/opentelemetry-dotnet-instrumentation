@@ -27,9 +27,10 @@ internal static class NLogIntegrationHelper
     /// <summary>
     /// Handles trace context injection and bridge forwarding for NLog log events.
     /// </summary>
+    /// <param name="logger">The NLog Logger that writes the event.</param>
     /// <param name="logEvent">The NLog LogEventInfo being logged.</param>
     /// <returns>A CallTargetState (unused).</returns>
-    internal static CallTargetState OnMethodBegin(object logEvent)
+    internal static CallTargetState OnMethodBegin<TTarget>(TTarget logger, object logEvent)
     {
         // Duck cast to get properties for trace context injection
         if (logEvent.TryDuckCast<ILogEventInfoProperties>(out var propsEvent))
@@ -61,7 +62,11 @@ internal static class NLogIntegrationHelper
             // Duck cast to the full ILoggingEvent struct for the bridge
             if (logEvent.TryDuckCast<ILoggingEvent>(out var duckLogEvent))
             {
-                OpenTelemetryNLogConverter.Instance.WriteLogEvent(duckLogEvent);
+                // TTarget is NLog.Logger, which declares the private field. The runtime type of a custom logger does not expose it.
+                var loggerProperties = DuckType.CreateCache<ILoggerProperties>.GetProxy(typeof(TTarget)) is { Success: true } proxyResult
+                    ? proxyResult.CreateInstance<ILoggerProperties>(logger).ContextProperties
+                    : null;
+                OpenTelemetryNLogConverter.Instance.WriteLogEvent(duckLogEvent, loggerProperties);
             }
         }
 
