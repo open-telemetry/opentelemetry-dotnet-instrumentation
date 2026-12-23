@@ -131,7 +131,6 @@ public static partial class LibraryVersion
 #if DEFAULT_TEST_PACKAGE_VERSIONS
                 string.Empty,
 #else
-                "3.3.0",
                 "3.6.0",
 #endif
             ];
@@ -429,6 +428,9 @@ public static partial class LibraryVersion
                 "2.13.26",
 #if NET11_0 || NET10_0
                 "3.5.15",
+#endif
+#if NET11_0 || NET10_0
+                "3.6.0",
 #endif
 #endif
             ];

@@ -15,9 +15,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Mono.Cecil" />
     <PackageReference Include="Fallout.Common" />
     <PackageReference Include="Nuget.CommandLine" ExcludeAssets="all" />
+    <!-- Fix the NU1903 audit error for YamlDotNet advisory GHSA-r5w3-c3gf-w53h.
+         Remove this override once Fallout depends on YamlDotNet 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" VersionOverride="18.1.2" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DotNet.ReproducibleBuilds">

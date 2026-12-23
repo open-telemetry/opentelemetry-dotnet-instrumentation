@@ -62,14 +62,31 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
         {
             if (exception != null || returnValue == null)
             {
-                _continuation(instance, default, exception, in state);
+                try
+                {
+                    _continuation(instance, default, exception, in state);
+                }
+                catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
+                {
+                    IntegrationOptions<TIntegration, TTarget>.LogException(ex, "Exception occurred when calling the CallTarget integration continuation.");
+                }
+
                 return returnValue;
             }
 
             var previousTask = FromTReturn<Task<TResult>>(returnValue);
             if (previousTask.Status == TaskStatus.RanToCompletion)
             {
-                return ToTReturn(Task.FromResult(_continuation(instance, previousTask.Result, default, in state)));
+                try
+                {
+                    return ToTReturn(Task.FromResult(_continuation(instance, previousTask.Result, default, in state)));
+                }
+                catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
+                {
+                    // A failing integration must leave the target's result unchanged.
+                    IntegrationOptions<TIntegration, TTarget>.LogException(ex, "Exception occurred when calling the CallTarget integration continuation.");
+                    return returnValue;
+                }
             }
 
             return ToTReturn(ContinuationAction(previousTask, instance, state));
@@ -84,8 +101,6 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
 
             TResult? taskResult = default;
             Exception? exception = null;
-            TResult? continuationResult = default;
-
             if (previousTask.Status == TaskStatus.RanToCompletion)
             {
 #pragma warning disable CA1849 // 'Task<TResult>.Result' synchronously blocks. Use await instead. It is fine, as we already checked the task is completed.
@@ -109,14 +124,16 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
                 }
             }
 
+            // A failing integration must leave the target's result unchanged.
+            TResult? continuationResult = taskResult;
             try
             {
                 // *
-                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 continuationResult = _continuation(target, taskResult, exception, in state);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
             {
                 IntegrationOptions<TIntegration, TTarget>.LogException(ex, "Exception occurred when calling the CallTarget integration continuation.");
             }
@@ -184,15 +201,16 @@ internal class TaskContinuationGenerator<TIntegration, TTarget, TReturn, TResult
                 }
             }
 
-            TResult? continuationResult = default;
+            // A failing integration must leave the target's result unchanged.
+            TResult? continuationResult = taskResult;
             try
             {
                 // *
-                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application
+                // Calls the CallTarget integration continuation, exceptions here should never bubble up to the application, unless they are a CallTargetBubbleUpException
                 // *
                 continuationResult = await _asyncContinuation(target, taskResult, exception, in state).ConfigureAwait(_preserveContext);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!CallTargetBubbleUpException.IsCallTargetBubbleUpException(ex))
             {
                 IntegrationOptions<TIntegration, TTarget>.LogException(ex, "Exception occurred when calling the CallTarget integration continuation.");
             }

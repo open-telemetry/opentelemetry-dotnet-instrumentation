@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Vendors.YamlDotNet.Core;
 using Vendors.YamlDotNet.Core.Events;
 
@@ -32,7 +33,7 @@ namespace Vendors.YamlDotNet.RepresentationModel
     /// </summary>
     internal abstract class YamlNode
     {
-        private const int MaximumRecursionLevel = 1000;
+        internal const int MaximumRecursionLevel = 1000;
         internal const string MaximumRecursionLevelReachedToStringValue = "WARNING! INFINITE RECURSION!";
 
         /// <summary>
@@ -176,6 +177,176 @@ namespace Vendors.YamlDotNet.RepresentationModel
         /// instead of continuing and crashing with a <see cref="StackOverflowException"/>.
         /// </summary>
         internal abstract IEnumerable<YamlNode> SafeAllNodes(RecursionLevel level);
+
+        /// <summary>
+        /// Computes the hash code of this node, guarding against cyclic object graphs.
+        /// </summary>
+        /// <param name="ancestors">
+        /// The nodes currently being hashed on this path, tracked by reference identity (see
+        /// <see cref="CreateAncestorTracker"/>). A node already present in the set is part of a
+        /// cycle and contributes a constant hash code instead of recursing into its descendants,
+        /// which guarantees termination.
+        /// </param>
+        /// <param name="depth">
+        /// The current recursion depth, used as a secondary safety valve capped at
+        /// <see cref="MaximumRecursionLevel"/>.
+        /// </param>
+        /// <remarks>
+        /// Documents that use self-referencing anchors (e.g. <c>? &amp;a [*a]</c>) produce cyclic
+        /// node graphs. Naive recursive hashing of such graphs overflows the stack; routing every
+        /// descendant hash through this method keeps the computation finite. Subclasses that
+        /// aggregate hashes of their children must participate in this protocol.
+        /// </remarks>
+        internal virtual int GetHashCode(HashSet<YamlNode> ancestors, int depth)
+        {
+            return GetHashCode();
+        }
+
+        /// <summary>
+        /// Compares this node to <paramref name="other"/>, guarding against cyclic object graphs.
+        /// </summary>
+        /// <param name="other">The node to compare to.</param>
+        /// <param name="path">
+        /// The pairs of nodes currently being compared on this path, tracked by reference identity
+        /// (see <see cref="CreateComparisonPath"/>). A pair already present in the path is part of
+        /// a cycle and is presumed equal instead of being descended into again, which guarantees
+        /// termination.
+        /// </param>
+        /// <remarks>
+        /// Documents that use self-referencing anchors (e.g. <c>? &amp;a [*a]</c>) produce cyclic
+        /// node graphs. Naive recursive comparison of such graphs overflows the stack; routing
+        /// every descendant comparison through this method keeps it finite. Subclasses that compare
+        /// their children must participate in this protocol.
+        /// </remarks>
+        internal virtual bool Equals(YamlNode? other, ComparisonPath path)
+        {
+            return Equals(other);
+        }
+
+        /// <summary>
+        /// Creates the set used to track the pairs of nodes currently being compared.
+        /// </summary>
+        /// <remarks>
+        /// Discrimination is by reference identity (see <see cref="NodePairIdentityComparer"/>)
+        /// rather than by structural equality or hash code: comparing nodes must never call back
+        /// into the structural equality of the very nodes it aggregates, because a cyclic graph
+        /// would make that call infinite.
+        /// </remarks>
+        internal static ComparisonPath CreateComparisonPath()
+        {
+            return new ComparisonPath();
+        }
+
+        /// <summary>
+        /// Tracks the pairs of nodes currently being compared during a cycle-guarded equality
+        /// computation. Membership is decided by reference identity, so consulting the path never
+        /// invokes a node's structural <see cref="Equals(object)"/> or <see cref="GetHashCode"/>.
+        /// </summary>
+        internal sealed class ComparisonPath
+        {
+            private readonly HashSet<NodePair> _pairs = new HashSet<NodePair>(NodePairIdentityComparer.Instance);
+
+            /// <summary>
+            /// Attempts to record the pair <paramref name="left"/>/<paramref name="right"/> as
+            /// part of the current comparison path.
+            /// </summary>
+            /// <returns>
+            /// <see langword="false"/> when the pair is already on the path, indicating that the
+            /// comparison has re-entered nodes it is already comparing (a cycle).
+            /// </returns>
+            public bool TryAdd(YamlNode? left, YamlNode? right)
+            {
+                return _pairs.Add(new NodePair(left, right));
+            }
+
+            /// <summary>
+            /// Removes a previously recorded pair from the current comparison path.
+            /// </summary>
+            public void Remove(YamlNode? left, YamlNode? right)
+            {
+                _pairs.Remove(new NodePair(left, right));
+            }
+
+            private readonly struct NodePair : IEquatable<NodePair>
+            {
+                public readonly YamlNode? Left;
+                public readonly YamlNode? Right;
+
+                public NodePair(YamlNode? left, YamlNode? right)
+                {
+                    Left = left;
+                    Right = right;
+                }
+
+                public bool Equals(NodePair other)
+                {
+                    return ReferenceEquals(Left, other.Left) && ReferenceEquals(Right, other.Right);
+                }
+
+                public override bool Equals(object? obj)
+                {
+                    return obj is NodePair other && Equals(other);
+                }
+
+                public override int GetHashCode()
+                {
+                    return RuntimeHelpers.GetHashCode(Left) ^ RuntimeHelpers.GetHashCode(Right);
+                }
+            }
+
+            /// <summary>
+            /// Orders <see cref="NodePair"/> instances by the reference identity of their members,
+            /// avoiding any call into a node's structural hash code.
+            /// </summary>
+            private sealed class NodePairIdentityComparer : IEqualityComparer<NodePair>
+            {
+                internal static readonly NodePairIdentityComparer Instance = new NodePairIdentityComparer();
+
+                public bool Equals(NodePair x, NodePair y)
+                {
+                    return x.Equals(y);
+                }
+
+                public int GetHashCode(NodePair obj)
+                {
+                    return obj.GetHashCode();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Creates the set used to track the nodes on the path currently being hashed.
+        /// </summary>
+        /// <remarks>
+        /// Discrimination is by <see cref="RuntimeHelpers.GetHashCode(YamlNode)"/> (reference
+        /// identity) rather than by the node's own <see cref="GetHashCode"/>: computing a hash must
+        /// never call back into the hash code of the very nodes it aggregates, because a cyclic
+        /// graph would make that call infinite. Using the default comparer here would reintroduce
+        /// exactly the recursion this protocol exists to prevent.
+        /// </remarks>
+        internal static HashSet<YamlNode> CreateAncestorTracker()
+        {
+            return new HashSet<YamlNode>(ReferenceIdentityComparer.Instance);
+        }
+
+        /// <summary>
+        /// Compares <see cref="YamlNode"/> instances by reference identity, using a hash code that
+        /// is intrinsic to the object and therefore immune to recursive overrides.
+        /// </summary>
+        private sealed class ReferenceIdentityComparer : IEqualityComparer<YamlNode>
+        {
+            internal static readonly ReferenceIdentityComparer Instance = new ReferenceIdentityComparer();
+
+            public bool Equals(YamlNode? x, YamlNode? y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(YamlNode obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
+            }
+        }
 
         /// <summary>
         /// Gets the type of node.

@@ -13,6 +13,9 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 #### Dependency updates
 
+- Following packages updated
+  - `Google.Protobuf` updated from `3.37.0` to `3.37.1`.
+
 ### Deprecated
 
 ### Removed
@@ -25,6 +28,8 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
   On Windows x64 with Pico package mode enabled, a CloseHandle probe timeout ends
   the capture cohort and preserves completed stacks. Resume thread admission
   across cohorts so bounded cleanup does not repeatedly omit later threads.
+- Preserve async target results, cleanup, and bubble-up exceptions when CallTarget
+  continuation callbacks fail.
 
 ## [v1.21.0](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/tag/v1.21.0)
 
