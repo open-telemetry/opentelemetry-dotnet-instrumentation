@@ -11,6 +11,7 @@
 #include "native_symbol_resolver_impl.h"
 #endif
 #include "string_utils.h"
+#include "logger.h"
 
 #include <vector>
 #include <algorithm>
@@ -42,6 +43,141 @@ bool ShouldProbeCloseHandle(const ThreadOperations& operations) noexcept
     return false;
 }
 } // namespace
+
+const char* StackWalkGuard::ProbeResultName(ProbeResult result) noexcept
+{
+    switch (result)
+    {
+        case ProbeResult::Success:
+            return "Success";
+        case ProbeResult::Failed:
+            return "Failed";
+        case ProbeResult::Stopping:
+            return "Stopping";
+        case ProbeResult::ThreadExited:
+            return "ThreadExited";
+        case ProbeResult::HeapOrStlLockTimeout:
+            return "HeapOrStlLockTimeout";
+        case ProbeResult::ContextTimeout:
+            return "ContextTimeout";
+        case ProbeResult::CloseHandleProbeTimeout:
+            return "CloseHandleProbeTimeout";
+        case ProbeResult::CanaryDssTimeout:
+            return "CanaryDssTimeout";
+#if defined(_M_AMD64)
+        case ProbeResult::RtlLookupTimeout:
+            return "RtlLookupTimeout";
+        case ProbeResult::ClrIpMapTimeout:
+            return "ClrIpMapTimeout";
+        case ProbeResult::LoaderLockTimeout:
+            return "LoaderLockTimeout";
+        case ProbeResult::RtlUnwindTimeout:
+            return "RtlUnwindTimeout";
+#endif
+        default:
+            return "Unknown";
+    }
+}
+
+const char* StackWalkGuard::DiagnosticReasonName(DiagnosticReason reason) noexcept
+{
+    switch (reason)
+    {
+        case DiagnosticReason::ProbeFailure:
+            return "ProbeFailure";
+        case DiagnosticReason::ThreadAcquisitionFailed:
+            return "ThreadAcquisitionFailed";
+        case DiagnosticReason::HandleCloseFailed:
+            return "HandleCloseFailed";
+        case DiagnosticReason::WorkerInitializationFailed:
+            return "WorkerInitializationFailed";
+        case DiagnosticReason::WorkerException:
+            return "WorkerException";
+        case DiagnosticReason::ThreadResumeFailed:
+            return "ThreadResumeFailed";
+        case DiagnosticReason::RuntimeResumeFailed:
+            return "RuntimeResumeFailed";
+        default:
+            return "None";
+    }
+}
+
+void StackWalkGuard::RecordDiagnosticLocked(DiagnosticReason reason, HRESULT status, ProbeResult probe) noexcept
+{
+    if (diagnostic_.reason != DiagnosticReason::None && diagnostic_.reason != DiagnosticReason::ProbeFailure &&
+        diagnostic_.reason != DiagnosticReason::ThreadAcquisitionFailed)
+        return;
+    // A successful late return never clears this independent failure record.
+    diagnostic_ = {reason, probe, status};
+}
+
+void StackWalkGuard::SetDiagnosticThread(ThreadID managedThreadId, DWORD osThreadId, DWORD canaryOsThreadId) noexcept
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (diagnostic_.reason == DiagnosticReason::ProbeFailure)
+    {
+        diagnostic_.managedThreadId  = managedThreadId;
+        diagnostic_.osThreadId       = osThreadId;
+        diagnostic_.canaryOsThreadId = canaryOsThreadId;
+    }
+}
+
+bool StackWalkGuard::TryTakeDiagnostic(Diagnostic& diagnostic) noexcept
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    // EndCohort follows runtime release; EndRequest follows thread release.
+    // A failed release stays sticky even after either scope has unwound.
+    if (cohortActive_ || reservedCloseSlots_ != 0 || resumeUnconfirmed_ || diagnostic_.reason == DiagnosticReason::None)
+        return false;
+    diagnostic  = diagnostic_;
+    diagnostic_ = {};
+    return true;
+}
+
+void StackWalkGuard::RecordThreadFailure(HRESULT  status,
+                                         ThreadID managedThreadId,
+                                         DWORD    osThreadId,
+                                         DWORD    canaryOsThreadId) noexcept
+{
+    // S_FALSE denotes an exited thread, which is an expected quiet skip.
+    if (!FAILED(status))
+        return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    RecordDiagnosticLocked(DiagnosticReason::ThreadAcquisitionFailed, status);
+    if (diagnostic_.reason == DiagnosticReason::ThreadAcquisitionFailed)
+    {
+        diagnostic_.managedThreadId  = managedThreadId;
+        diagnostic_.osThreadId       = osThreadId;
+        diagnostic_.canaryOsThreadId = canaryOsThreadId;
+    }
+}
+
+void StackWalkGuard::ReportPendingDiagnostic() noexcept
+{
+    Diagnostic diagnostic;
+    if (!TryTakeDiagnostic(diagnostic))
+        return;
+    // No worker mutex is held while formatting or entering the logger.
+    try
+    {
+        if (diagnostic.reason == DiagnosticReason::ProbeFailure)
+            trace::Logger::Debug("[StackCapture] Probe abandoned. ManagedID=", diagnostic.managedThreadId,
+                                 ", OsID=", diagnostic.osThreadId, ", CanaryOsID=", diagnostic.canaryOsThreadId,
+                                 ", Reason=", ProbeResultName(diagnostic.probe));
+        else if (diagnostic.reason == DiagnosticReason::ThreadAcquisitionFailed)
+            trace::Logger::Debug("[StackCapture] Thread acquisition failed. ManagedID=", diagnostic.managedThreadId,
+                                 ", OsID=", diagnostic.osThreadId, ", CanaryOsID=", diagnostic.canaryOsThreadId,
+                                 ", HRESULT=", trace::HResultStr(diagnostic.status));
+        else
+            trace::Logger::Error("[StackCapture] Capture worker stopped. Reason=",
+                                 DiagnosticReasonName(diagnostic.reason),
+                                 ", HRESULT=", trace::HResultStr(diagnostic.status));
+    }
+    catch (...)
+    {
+        // Diagnostics must never escape into the host application.
+    }
+}
 
 StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage stage) noexcept
 {
@@ -164,14 +300,16 @@ void StackWalkGuard::RequestShutdown() noexcept
     cv_.notify_all();
 }
 
-void StackWalkGuard::StopAfterResumeFailure() noexcept
+void StackWalkGuard::StopAfterResumeFailure(HRESULT status) noexcept
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    RecordDiagnosticLocked(DiagnosticReason::RuntimeResumeFailed, status);
     StopAfterResumeFailureLocked();
 }
 
 void StackWalkGuard::StopAfterResumeFailureLocked() noexcept
 {
+    RecordDiagnosticLocked(DiagnosticReason::ThreadResumeFailed);
     resumeUnconfirmed_ = true;
     abandon_           = true;
     failed_            = true;
@@ -389,6 +527,7 @@ void StackWalkGuard::EndRequest(ThreadCaptureHandles released) noexcept
         if (threadOperations_.close == nullptr || threadOperations_.close(handle) == FALSE)
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            RecordDiagnosticLocked(DiagnosticReason::HandleCloseFailed);
             failed_ = true;
             state_  = State::Stopping;
             cv_.notify_all();
@@ -456,6 +595,7 @@ StackWalkGuard::ProbeResult StackWalkGuard::AwaitProbeResult(CaptureDeadline dea
         // discards staged outputs when it eventually unblocks.
         abandon_ = true;
         result_  = TimeoutResultForStage(GetStage());
+        RecordDiagnosticLocked(DiagnosticReason::ProbeFailure, E_FAIL, result_);
         return result_;
     }
 
@@ -467,6 +607,8 @@ StackWalkGuard::ProbeResult StackWalkGuard::AwaitProbeResult(CaptureDeadline dea
             *req_.frame_out = req_.staged_frame;
 #endif
     }
+    if (result_ != ProbeResult::Success && result_ != ProbeResult::ThreadExited)
+        RecordDiagnosticLocked(DiagnosticReason::ProbeFailure, E_FAIL, result_);
     return result_;
 }
 
@@ -487,6 +629,7 @@ void StackWalkGuard::WorkerLoop() noexcept
         std::lock_guard<std::mutex> lk(mutex_);
         if (failed)
         {
+            RecordDiagnosticLocked(DiagnosticReason::WorkerException);
             result_ = ProbeResult::Failed;
             failed_ = true;
             state_  = State::Stopping;
@@ -532,6 +675,7 @@ void StackWalkGuard::WorkerLoopCore()
 
         if (FAILED(initializeResult))
         {
+            RecordDiagnosticLocked(DiagnosticReason::WorkerInitializationFailed, initializeResult);
             result_ = ProbeResult::Failed;
             state_  = State::Stopping;
         }
@@ -639,6 +783,7 @@ void StackWalkGuard::ClosePendingHandle(HANDLE handle)
         }
         else
         {
+            RecordDiagnosticLocked(DiagnosticReason::HandleCloseFailed);
             failed_ = true;
             state_  = State::Stopping;
         }
@@ -711,6 +856,7 @@ bool StackWalkGuard::RunCloseHandleChecks()
     // disposable handles on subsequent probes.
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        RecordDiagnosticLocked(DiagnosticReason::HandleCloseFailed);
         failed_ = true;
         state_  = State::Stopping;
         SetStage(ProbeStage::None);

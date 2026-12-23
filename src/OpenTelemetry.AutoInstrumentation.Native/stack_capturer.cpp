@@ -8,6 +8,7 @@
 #include "suspension_guards.h"
 
 #include <atomic>
+#include <iterator>
 
 #if defined(_WIN32)
 #include "netfx_runtime_capture.h"
@@ -63,6 +64,7 @@ public:
     {
         if (runtime_->IsTerminallyFaulted())
         {
+            runtime_->ReportPendingDiagnostic();
             terminalFaulted_.store(true, std::memory_order_release);
             RequestShutdown();
         }
@@ -87,15 +89,15 @@ public:
             return S_FALSE;
         }
 
-        auto& nextThreadId = samplingType == continuous_profiler::SamplingType::SelectedThreads
-                                 ? nextSelectedThreadId_
-                                 : nextContinuousThreadId_;
-        auto  thread       = threads.find(nextThreadId);
-        if (thread == threads.end())
-        {
-            thread = threads.begin();
-        }
-        const auto first = thread;
+        // Resolve the saved position before suspension. A thread exit must not
+        // erase the resume point; enumeration order can still change with churn.
+        auto& nextThreadIndex = samplingType == continuous_profiler::SamplingType::SelectedThreads
+                                    ? nextSelectedThreadIndex_
+                                    : nextContinuousThreadIndex_;
+        nextThreadIndex %= threads.size();
+        auto       thread      = std::next(threads.begin(), static_cast<std::ptrdiff_t>(nextThreadIndex));
+        const auto first       = thread;
+        auto       threadIndex = nextThreadIndex;
 
         HRESULT captureResult = E_FAIL;
         try
@@ -133,12 +135,13 @@ public:
                     }
                     if (std::chrono::steady_clock::now() >= cohort.Deadline())
                     {
-                        nextThreadId = *thread;
+                        nextThreadIndex = threadIndex;
                         break;
                     }
 
-                    const auto current = thread;
-                    HRESULT    frameHr = runtime_->CaptureStack(*current, callbackContext);
+                    const auto current      = thread;
+                    const auto currentIndex = threadIndex;
+                    HRESULT    frameHr      = runtime_->CaptureStack(*current, callbackContext);
 
                     if (stopping_.load(std::memory_order_acquire) || callbackContext->cancellationRequested)
                     {
@@ -156,11 +159,12 @@ public:
                     {
                         thread = threads.begin();
                     }
+                    threadIndex = (currentIndex + 1) % threads.size();
                     if (callbackContext->endCohortRequested)
                     {
                         // Retry the deferred target with a fresh budget. If it
                         // also ended a cohort on its own, give its successor a turn.
-                        nextThreadId = current == first ? *thread : *current;
+                        nextThreadIndex = current == first ? threadIndex : currentIndex;
                         break;
                     }
                     if (runtime_->IsTerminallyFaulted())
@@ -183,6 +187,10 @@ public:
                 trace::Logger::Error("[StackCaptureImpl] Unknown exception during CaptureStacks.");
         }
 
+        // The lambda and both catch paths have unwound all suspension guards.
+        // Terminal cleanup failures can be reportable; failed releases are not.
+        runtime_->ReportPendingDiagnostic();
+
         if (runtime_->IsTerminallyFaulted())
         {
             terminalFaulted_.store(true, std::memory_order_release);
@@ -199,7 +207,11 @@ public:
 
     bool WaitForCaptureReady() noexcept override
     {
-        return !stopping_.load(std::memory_order_acquire) && runtime_->WaitForCaptureReady();
+        const bool ready = !stopping_.load(std::memory_order_acquire) && runtime_->WaitForCaptureReady();
+        // Cleanup may fail after CaptureStacks returned. Its diagnostic remains
+        // worker-owned until this safe point, including after a stop request.
+        runtime_->ReportPendingDiagnostic();
+        return ready;
     }
 
     bool IsReady() const noexcept override
@@ -225,7 +237,10 @@ public:
 
     bool WaitForShutdown() noexcept override
     {
-        return runtime_->WaitForShutdown();
+        const bool released = runtime_->WaitForShutdown();
+        // A final cleanup failure may arrive while shutdown drains the worker.
+        runtime_->ReportPendingDiagnostic();
+        return released;
     }
 
     HRESULT ResolveNativeSymbolName(UINT_PTR instructionPointer, trace::WSTRING& outName) override
@@ -268,9 +283,9 @@ private:
     std::unique_ptr<IRuntimeCapture> runtime_;
     std::atomic_bool                 stopping_{false};
     std::atomic_bool                 terminalFaulted_{false};
-    // The sampler owns a resume point for each kind of thread set.
-    ThreadID nextContinuousThreadId_ = 0;
-    ThreadID nextSelectedThreadId_   = 0;
+    // The sampler owns a position in each stream's current thread enumeration.
+    size_t nextContinuousThreadIndex_ = 0;
+    size_t nextSelectedThreadIndex_   = 0;
 };
 
 // ============================================================================

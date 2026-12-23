@@ -112,9 +112,9 @@ void ClrRuntimeCapture::ResumeRuntime() noexcept
     HRESULT hr = profilerApi_->ResumeRuntime();
     if (FAILED(hr))
     {
-        resumeFailed_.store(true);
+        resumeResult_.store(hr);
 #if defined(_WIN32) && defined(_M_AMD64)
-        stackWalkGuard_->StopAfterResumeFailure();
+        stackWalkGuard_->StopAfterResumeFailure(hr);
 #endif
         // The runtime may still be suspended. Leave without entering the logger.
         return;
@@ -142,13 +142,21 @@ bool ClrRuntimeCapture::WaitForCaptureReady() noexcept
 #endif
 }
 
+void ClrRuntimeCapture::ReportPendingDiagnostic() noexcept
+{
+#if defined(_WIN32) && defined(_M_AMD64)
+    if (stackWalkGuard_ != nullptr && SUCCEEDED(resumeResult_.load()))
+        stackWalkGuard_->ReportPendingDiagnostic();
+#endif
+}
+
 bool ClrRuntimeCapture::IsTerminallyFaulted() const noexcept
 {
 #if defined(_WIN32) && defined(_M_AMD64)
     if (stackWalkGuard_ != nullptr && stackWalkGuard_->HasFailed())
         return true;
 #endif
-    return resumeFailed_.load();
+    return FAILED(resumeResult_.load());
 }
 
 void ClrRuntimeCapture::RequestShutdown() noexcept
@@ -166,7 +174,7 @@ bool ClrRuntimeCapture::WaitForShutdown() noexcept
 #if defined(_WIN32) && defined(_M_AMD64)
     return StackWalkGuard::WaitForShutdown(stackWalkGuard_);
 #elif defined(_WIN32)
-    return !resumeFailed_.load();
+    return SUCCEEDED(resumeResult_.load());
 #else
     return true;
 #endif
@@ -191,9 +199,11 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
     }
 
 #if defined(_WIN32) && defined(_M_AMD64)
-    const auto deadline  = clientData->deadline;
-    const auto endCohort = [&]() -> HRESULT
+    const auto deadline   = clientData->deadline;
+    DWORD      osThreadId = 0;
+    const auto endCohort  = [&]() -> HRESULT
     {
+        stackWalkGuard_->SetDiagnosticThread(managedThreadId, osThreadId);
         clientData->endCohortRequested = true;
         return S_FALSE;
     };
@@ -202,8 +212,7 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
     trace::Logger::Debug("[ClrRuntimeCapture] Seedless DSS failed. ManagedID=", managedThreadId,
                          ", HRESULT=", trace::HResultStr(hr), " - attempting native walk fallback");
 
-    DWORD   osThreadId = 0;
-    HRESULT osHr       = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
+    HRESULT osHr = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
     if (FAILED(osHr) || osThreadId == 0)
     {
         trace::Logger::Debug("[ClrRuntimeCapture] GetThreadInfo failed for native walk. ManagedID=", managedThreadId,
@@ -218,13 +227,19 @@ HRESULT ClrRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapshotC
         return endCohort();
     HANDLE handle = nullptr;
     if (const auto status = request.Open(osThreadId, handle); status != S_OK)
+    {
+        stackWalkGuard_->RecordThreadFailure(status, managedThreadId, osThreadId);
         return status;
+    }
     if (std::chrono::steady_clock::now() >= deadline)
         return endCohort();
 
     ThreadSuspensionGuard target(handle, threadOperations_, request.SuspensionState());
     if (!target)
+    {
+        stackWalkGuard_->RecordThreadFailure(target.Status(), managedThreadId, osThreadId);
         return target.Status();
+    }
 
     using ProbeResult = StackWalkGuard::ProbeResult;
     CONTEXT ctx{};

@@ -59,7 +59,10 @@ private:
 };
 #endif
 
-// Owns the runtime suspension for one capture batch.
+// Owns the runtime suspension for one capture batch. A finite budget starts
+// before SuspendRuntime (250 ms by default on the budgeted Windows paths).
+// If suspension consumes the allowance, skip capture and still resume once.
+// This is a best-effort admission limit, not a timeout on suspension or resume.
 class CohortGuard
 {
 public:

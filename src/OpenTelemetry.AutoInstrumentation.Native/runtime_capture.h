@@ -36,6 +36,9 @@ public:
     /// </summary>
     virtual HRESULT SuspendRuntime() = 0;
 
+    // Absolute admission deadline, obtained before SuspendRuntime so suspension
+    // latency consumes the same budget as capture. Expiration stops new work;
+    // it cannot interrupt an API call or remove the obligation to resume.
     virtual CaptureDeadline NewCohortDeadline() const noexcept
     {
         return (CaptureDeadline::max)();
@@ -66,6 +69,10 @@ public:
     {
         return true;
     }
+
+    // Sampler-only safe point, after the cohort's suspension guards unwind.
+    // Implementations must also confirm their releases before entering the logger.
+    virtual void ReportPendingDiagnostic() noexcept {}
 
     /// <summary>
     /// True after an unconfirmed suspension release or abandoned handle.

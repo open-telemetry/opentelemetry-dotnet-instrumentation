@@ -55,6 +55,12 @@ bool NetFxRuntimeCapture::WaitForCaptureReady() noexcept
     return stackWalkGuard_ != nullptr && stackWalkGuard_->WaitForCaptureReady();
 }
 
+void NetFxRuntimeCapture::ReportPendingDiagnostic() noexcept
+{
+    if (stackWalkGuard_ != nullptr)
+        stackWalkGuard_->ReportPendingDiagnostic();
+}
+
 bool NetFxRuntimeCapture::IsTerminallyFaulted() const noexcept
 {
     return stackWalkGuard_ != nullptr && stackWalkGuard_->HasFailed();
@@ -93,10 +99,12 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
         return S_FALSE; // never walk the canary itself
     }
 
-    const auto deadline  = clientData->deadline;
-    const auto expired   = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
-    const auto endCohort = [&]() -> HRESULT
+    const auto deadline   = clientData->deadline;
+    DWORD      osThreadId = 0;
+    const auto expired    = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+    const auto endCohort  = [&]() -> HRESULT
     {
+        stackWalkGuard_->SetDiagnosticThread(managedThreadId, osThreadId, canary.osId);
         clientData->endCohortRequested = true;
         return S_FALSE;
     };
@@ -104,8 +112,7 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
     if (!request)
         return endCohort();
 
-    DWORD   osThreadId = 0;
-    HRESULT hr         = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
+    HRESULT hr = profilerApi_->GetThreadInfo(managedThreadId, &osThreadId);
     if (FAILED(hr) || osThreadId == 0)
     {
         trace::Logger::Debug("[NetFxRuntimeCapture] GetThreadInfo failed. ManagedID=", managedThreadId,
@@ -118,22 +125,34 @@ HRESULT NetFxRuntimeCapture::CaptureStack(ThreadID managedThreadId, StackSnapsho
     HANDLE targetHandle = nullptr;
     HANDLE canaryHandle = nullptr;
     if (const auto status = request.Open(osThreadId, targetHandle); status != S_OK)
+    {
+        stackWalkGuard_->RecordThreadFailure(status, managedThreadId, osThreadId, canary.osId);
         return status;
+    }
     if (expired())
         return endCohort();
     if (const auto status = request.Open(canary.osId, canaryHandle, true); status != S_OK)
+    {
+        stackWalkGuard_->RecordThreadFailure(status, managedThreadId, osThreadId, canary.osId);
         return status;
+    }
     if (expired())
         return endCohort();
 
     ThreadSuspensionGuard target(targetHandle, options_.threadOperations, request.SuspensionState());
     if (!target)
+    {
+        stackWalkGuard_->RecordThreadFailure(target.Status(), managedThreadId, osThreadId, canary.osId);
         return target.Status();
+    }
     if (expired())
         return endCohort();
     ThreadSuspensionGuard canaryGuard(canaryHandle, options_.threadOperations, request.SuspensionState());
     if (!canaryGuard)
+    {
+        stackWalkGuard_->RecordThreadFailure(canaryGuard.Status(), managedThreadId, osThreadId, canary.osId);
         return canaryGuard.Status();
+    }
 
     using ProbeResult = StackWalkGuard::ProbeResult;
     CONTEXT ctx{};

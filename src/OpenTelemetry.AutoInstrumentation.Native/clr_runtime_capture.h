@@ -59,6 +59,7 @@ public:
     void ResumeRuntime() noexcept override;
     bool CanStartCapture() const noexcept override;
     bool WaitForCaptureReady() noexcept override;
+    void ReportPendingDiagnostic() noexcept override;
     bool IsTerminallyFaulted() const noexcept override;
 
     HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) override;
@@ -67,8 +68,8 @@ public:
     bool    WaitForShutdown() noexcept override;
 
 private:
-    IProfilerApi*     profilerApi_;
-    std::atomic<bool> resumeFailed_ = false;
+    IProfilerApi*        profilerApi_;
+    std::atomic<HRESULT> resumeResult_ = S_OK;
 
 #if defined(_WIN32) && defined(_M_AMD64)
     const std::chrono::milliseconds        cohortBudget_;

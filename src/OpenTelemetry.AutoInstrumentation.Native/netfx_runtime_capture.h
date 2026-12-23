@@ -96,6 +96,7 @@ public:
     bool    IsTerminallyFaulted() const noexcept override;
     bool    CanStartCapture() const noexcept override;
     bool    WaitForCaptureReady() noexcept override;
+    void    ReportPendingDiagnostic() noexcept override;
 
     void OnThreadDestroyed(ThreadID threadId) override;
     void OnThreadNameChanged(ThreadID threadId, ULONG cchName, WCHAR name[]) override;

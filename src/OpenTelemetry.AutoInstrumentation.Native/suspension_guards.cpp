@@ -42,6 +42,8 @@ HRESULT RequestGuard::Open(DWORD osThreadId, HANDLE& handle, bool canary)
 #endif
 
 CohortGuard::CohortGuard(IRuntimeCapture& runtime)
+    // Keep the deadline before suspension: a slow suspension must not receive
+    // a fresh capture allowance after it returns.
     : runtime_(runtime), deadline_(runtime.NewCohortDeadline()), active_(SUCCEEDED(runtime.SuspendRuntime()))
 {
 }

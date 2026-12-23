@@ -72,7 +72,15 @@ public:
     // Closes admission to probes and handle closes, wakes the sampler, and
     // abandons any probe verdict. The worker exits after any claimed call returns.
     void RequestShutdown() noexcept;
-    void StopAfterResumeFailure() noexcept;
+    void StopAfterResumeFailure(HRESULT status = E_FAIL) noexcept;
+
+    // Failure paths attach scalar thread IDs; only sampler safe points report.
+    void SetDiagnosticThread(ThreadID managedThreadId, DWORD osThreadId, DWORD canaryOsThreadId = 0) noexcept;
+    void RecordThreadFailure(HRESULT  status,
+                             ThreadID managedThreadId,
+                             DWORD    osThreadId,
+                             DWORD    canaryOsThreadId = 0) noexcept;
+    void ReportPendingDiagnostic() noexcept;
 
     // Waits for the worker to leave CLR/RTL code and terminate. Call RequestShutdown first.
     void WaitForShutdown() noexcept;
@@ -135,6 +143,37 @@ public:
 #endif // defined(_M_AMD64)
 
 private:
+    enum class DiagnosticReason : uint8_t
+    {
+        None,
+        ProbeFailure,
+        ThreadAcquisitionFailed,
+        HandleCloseFailed,
+        WorkerInitializationFailed,
+        WorkerException,
+        ThreadResumeFailed,
+        RuntimeResumeFailed,
+    };
+
+    // Owned by the guard, including after a sampler timeout. Never borrows the
+    // callback context. A terminal cause takes precedence over a recoverable failure.
+    struct Diagnostic
+    {
+        DiagnosticReason reason           = DiagnosticReason::None;
+        ProbeResult      probe            = ProbeResult::Failed;
+        HRESULT          status           = E_FAIL;
+        ThreadID         managedThreadId  = 0;
+        DWORD            osThreadId       = 0;
+        DWORD            canaryOsThreadId = 0;
+    };
+
+    void               RecordDiagnosticLocked(DiagnosticReason reason,
+                                              HRESULT          status = E_FAIL,
+                                              ProbeResult      probe  = ProbeResult::Failed) noexcept;
+    bool               TryTakeDiagnostic(Diagnostic& diagnostic) noexcept;
+    static const char* ProbeResultName(ProbeResult result) noexcept;
+    static const char* DiagnosticReasonName(DiagnosticReason reason) noexcept;
+
     enum class State : uint8_t
     {
         Starting,  // worker is initializing its profiler API context
@@ -272,6 +311,8 @@ private:
     bool                                 workerFinished_       = false;
 
     bool abandon_ = false;
+
+    Diagnostic diagnostic_;
 
     // Final verdict. Written under mutex_ by AwaitProbeResult() on timeout
     // or by WorkerLoop() on normal completion.

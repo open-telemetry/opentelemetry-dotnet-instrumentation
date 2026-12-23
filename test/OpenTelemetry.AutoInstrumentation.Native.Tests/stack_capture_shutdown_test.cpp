@@ -34,6 +34,20 @@ namespace ProfilerStackCapture
 class StackWalkGuardTestPeer
 {
 public:
+    using Diagnostic       = StackWalkGuard::Diagnostic;
+    using DiagnosticReason = StackWalkGuard::DiagnosticReason;
+
+    static bool TakeDiagnostic(StackWalkGuard& guard, Diagnostic& diagnostic)
+    {
+        return guard.TryTakeDiagnostic(diagnostic);
+    }
+
+    static Diagnostic PendingDiagnostic(StackWalkGuard& guard)
+    {
+        std::lock_guard<std::mutex> lock(guard.mutex_);
+        return guard.diagnostic_;
+    }
+
     static void ParkWorker(StackWalkGuard& guard)
     {
         guard.RequestShutdown();
@@ -185,12 +199,31 @@ public:
 
     HRESULT SuspendRuntime() override
     {
+        ++suspendCalls;
         return S_OK;
+    }
+
+    ProfilerStackCapture::CaptureDeadline NewCohortDeadline() const noexcept override
+    {
+        return cohortDeadline ? cohortDeadline() : ProfilerStackCapture::IRuntimeCapture::NewCohortDeadline();
     }
 
     void ResumeRuntime() noexcept override
     {
+        ++resumeCalls;
         resumed = true;
+    }
+
+    bool WaitForCaptureReady() noexcept override
+    {
+        return ready;
+    }
+
+    void ReportPendingDiagnostic() noexcept override
+    {
+        ++reportCalls;
+        if (onReport)
+            onReport();
     }
 
     HRESULT CaptureStack(ThreadID, ProfilerStackCapture::StackSnapshotCallbackContext* context) override
@@ -214,8 +247,14 @@ public:
         return true;
     }
 
+    std::function<ProfilerStackCapture::CaptureDeadline()> cohortDeadline;
+
     std::function<void()> onCapture;
+    std::function<void()> onReport;
     bool                  ready             = true;
+    int                   suspendCalls      = 0;
+    int                   resumeCalls       = 0;
+    int                   reportCalls       = 0;
     int                   captureCalls      = 0;
     bool                  resumed           = false;
     bool                  terminalFaulted   = false;
@@ -941,6 +980,63 @@ TEST(StackCapturerTest, FrameCancellationStopsTheThreadCohortAndResumesTheRuntim
     EXPECT_TRUE(runtimePtr->resumed);
     capturer->RequestShutdown();
     EXPECT_TRUE(runtimePtr->stopped);
+}
+
+TEST(StackCapturerTest, ExpiredCohortBudgetSkipsCaptureAndResumesRuntimeExactlyOnce)
+{
+    auto  runtime               = std::make_unique<CallbackRuntimeCapture>();
+    auto* observed              = runtime.get();
+    bool  deadlineBeforeSuspend = false;
+    observed->cohortDeadline    = [&]
+    {
+        deadlineBeforeSuspend = observed->suspendCalls == 0;
+        // Stand in for suspension exhausting the allowance, without sleeping.
+        return std::chrono::steady_clock::now() - std::chrono::milliseconds(1);
+    };
+    auto capturer        = ProfilerStackCapture::CreateStackCapturer(nullptr, std::move(runtime));
+    int  deliveredFrames = 0;
+    ProfilerStackCapture::StackSnapshotCallbackContext context{[&](ProfilerStackCapture::StackSnapshotCallbackContext*)
+                                                               {
+                                                                   ++deliveredFrames;
+                                                                   return S_OK;
+                                                               }};
+
+    EXPECT_EQ(S_OK, capturer->CaptureStacks({1, 2}, &context));
+    EXPECT_TRUE(deadlineBeforeSuspend);
+    EXPECT_EQ(1, observed->suspendCalls);
+    EXPECT_EQ(0, observed->captureCalls);
+    EXPECT_EQ(0, deliveredFrames);
+    EXPECT_EQ(1, observed->resumeCalls);
+    EXPECT_FALSE(context.cancellationRequested);
+    EXPECT_FALSE(observed->stopped);
+}
+
+TEST(StackCapturerTest, ReportsAfterCohortResumeAndAfterLateWorkerFailure)
+{
+    auto  runtime      = std::make_unique<CallbackRuntimeCapture>();
+    auto* observed     = runtime.get();
+    auto  capturer     = ProfilerStackCapture::CreateStackCapturer(nullptr, std::move(runtime));
+    observed->onReport = [&]
+    {
+        EXPECT_EQ(1, observed->resumeCalls);
+        EXPECT_TRUE(observed->resumed);
+    };
+    ProfilerStackCapture::StackSnapshotCallbackContext context{[](ProfilerStackCapture::StackSnapshotCallbackContext*)
+                                                               { return S_OK; }};
+
+    EXPECT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+    EXPECT_EQ(1, observed->reportCalls);
+
+    // The worker can fail after the capture callback context is no longer used.
+    observed->terminalFaulted = true;
+    observed->ready           = false;
+    EXPECT_FALSE(capturer->WaitForCaptureReady());
+    EXPECT_EQ(2, observed->reportCalls);
+    capturer->RequestShutdown();
+    EXPECT_FALSE(capturer->WaitForCaptureReady());
+    EXPECT_EQ(3, observed->reportCalls);
+    EXPECT_TRUE(capturer->WaitForShutdown());
+    EXPECT_EQ(4, observed->reportCalls);
 }
 
 TEST(StackCapturerTest, NativeFrameCancellationIsRecordedByTheSharedCallbackContext)
@@ -1782,6 +1878,50 @@ TEST(StackCaptureHandleOrderTest, ClrContinuesPastFullCleanupQueueForBothSamplin
     EXPECT_EQ(0, observed->closesOnCaller);
 }
 
+TEST(StackCaptureHandleOrderTest, ClrCursorSurvivesDeferredThreadExitAndWrapsAfterThreadSetShrinks)
+{
+    for (const auto samplingType : {SamplingType::Continuous, SamplingType::SelectedThreads})
+    {
+        SCOPED_TRACE(static_cast<int>(samplingType));
+        std::unordered_set<ThreadID> threads{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        const std::vector<ThreadID>  order(threads.begin(), threads.end());
+        std::vector<ThreadID>        captured;
+        auto                         api = std::make_unique<CloseHandleTestApi>();
+        api->onTargetCapture             = [&](ThreadID thread) { captured.push_back(thread); };
+        auto capturer                    = MakeClrCapturer(std::move(api), 1s);
+        ASSERT_TRUE(capturer->IsReady());
+
+        const auto capture = [&]
+        {
+            captured.clear();
+            StackSnapshotCallbackContext context{};
+            EXPECT_EQ(S_OK, capturer->CaptureStacks(threads, &context, samplingType));
+            EXPECT_FALSE(context.cancellationRequested);
+            EXPECT_TRUE(capturer->WaitForCaptureReady());
+        };
+
+        capture();
+        EXPECT_EQ((std::vector<ThreadID>(order.begin(), order.begin() + 8)), captured);
+
+        // The ninth thread was deferred. Its exit must not restart at the prefix.
+        threads.erase(order[8]);
+        capture();
+        EXPECT_EQ((std::vector<ThreadID>{order[9], order[10], order[11], order[0], order[1], order[2], order[3],
+                                         order[4]}),
+                  captured);
+
+        // The next position is five. An empty tick preserves it, then a smaller
+        // cohort wraps it to position two without depending on a surviving ID.
+        threads.clear();
+        capture();
+        EXPECT_TRUE(captured.empty());
+        threads = {order[0], order[1], order[2]};
+        const std::vector<ThreadID> smallerOrder(threads.begin(), threads.end());
+        capture();
+        EXPECT_EQ((std::vector<ThreadID>{smallerOrder[2], smallerOrder[0], smallerOrder[1]}), captured);
+    }
+}
+
 TEST(StackCaptureHandleOrderTest, ClrResumeFailureStopsCapture)
 {
     for (const bool runtimeFailure : {false, true})
@@ -1888,6 +2028,152 @@ TEST(RequestGuardTest, WorkerCloseIsReleasedOnlyAfterExceptionUnwindsTheSuspensi
     EXPECT_LT(FindEventIndex(events, Event::ResumeTarget), FindEventIndex(events, Event::CloseTarget));
     EXPECT_EQ(0, api.closesOnCaller);
     EXPECT_EQ(0, api.closeWhileThreadSuspended);
+}
+
+TEST(StackWalkGuardTest, ProbeDiagnosticWaitsForUnwindAndSurvivesLateSuccess)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    using Peer  = ProfilerStackCapture::StackWalkGuardTestPeer;
+    CloseHandleFence fence;
+    ASSERT_TRUE(fence.ParkOwner());
+    CloseHandleTestApi api;
+    api.fenceOnContext = &fence;
+    Guard worker(&api, 100ms, api.Operations());
+    ASSERT_TRUE(worker.WaitForInitialization());
+    ASSERT_TRUE(worker.BeginCohort());
+    Peer::Diagnostic diagnostic;
+    {
+        RequestGuard request(worker);
+        HANDLE       handle = nullptr;
+        ASSERT_TRUE(request);
+        ASSERT_EQ(S_OK, request.Open(1, handle));
+        const auto            operations = api.Operations();
+        ThreadSuspensionGuard target(handle, operations, request.SuspensionState());
+        ASSERT_TRUE(target);
+        CONTEXT context{};
+        ASSERT_TRUE(worker.PostThreadPreparation(request.BorrowHandles(), context, (CaptureDeadline::max)()));
+        const bool entered = fence.WaitForCloseAttempt();
+        if (!entered)
+            fence.ReleaseOwner();
+        EXPECT_TRUE(entered);
+        EXPECT_EQ(Guard::ProbeResult::ContextTimeout, worker.AwaitProbeResult());
+        worker.SetDiagnosticThread(42, 1);
+        EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+    }
+    // The target has resumed, but the outer runtime scope has not ended.
+    EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+    worker.EndCohort();
+    fence.ReleaseOwner();
+    EXPECT_TRUE(worker.WaitForCaptureReady());
+
+    EXPECT_TRUE(Peer::TakeDiagnostic(worker, diagnostic));
+    EXPECT_EQ(Peer::DiagnosticReason::ProbeFailure, diagnostic.reason);
+    EXPECT_EQ(Guard::ProbeResult::ContextTimeout, diagnostic.probe);
+    EXPECT_EQ(42, diagnostic.managedThreadId);
+    EXPECT_EQ(1, diagnostic.osThreadId);
+    EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+}
+
+TEST(StackWalkGuardTest, ExitedTargetIsQuietButOpenFailureIsDeferred)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    using Peer  = ProfilerStackCapture::StackWalkGuardTestPeer;
+    for (const bool exited : {false, true})
+    {
+        SCOPED_TRACE(exited);
+        CloseHandleTestApi api;
+        api.openFailureId    = 1;
+        api.openFailureError = exited ? ERROR_INVALID_PARAMETER : ERROR_ACCESS_DENIED;
+        Guard worker(&api, 1s, api.Operations());
+        ASSERT_TRUE(worker.WaitForInitialization());
+        ASSERT_TRUE(worker.BeginCohort());
+        Peer::Diagnostic diagnostic;
+        {
+            RequestGuard request(worker);
+            HANDLE       handle = nullptr;
+            ASSERT_TRUE(request);
+            const auto status = request.Open(1, handle);
+            EXPECT_EQ(exited ? S_FALSE : E_FAIL, status);
+            worker.RecordThreadFailure(status, 42, 1);
+            EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+        }
+        worker.EndCohort();
+        EXPECT_EQ(!exited, Peer::TakeDiagnostic(worker, diagnostic));
+        if (!exited)
+        {
+            EXPECT_EQ(Peer::DiagnosticReason::ThreadAcquisitionFailed, diagnostic.reason);
+            EXPECT_EQ(42, diagnostic.managedThreadId);
+            EXPECT_EQ(1, diagnostic.osThreadId);
+        }
+    }
+}
+
+TEST(StackWalkGuardTest, LateCleanupFailureIsOwnedAndReportedOnce)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    using Peer  = ProfilerStackCapture::StackWalkGuardTestPeer;
+    CloseHandleFence fence;
+    ASSERT_TRUE(fence.ParkOwner());
+    CloseHandleTestApi api;
+    api.fenceOnActualClose = &fence;
+    api.actualCloseResult  = FALSE;
+    Guard worker(&api, 1s, api.Operations());
+    ASSERT_TRUE(worker.WaitForInitialization());
+    ASSERT_TRUE(worker.BeginCohort());
+    {
+        RequestGuard request(worker);
+        HANDLE       handle = nullptr;
+        ASSERT_TRUE(request);
+        ASSERT_EQ(S_OK, request.Open(1, handle));
+    } // The request and its caller storage are gone before cleanup fails.
+    worker.EndCohort();
+    const bool       entered = fence.WaitForCloseAttempt();
+    Peer::Diagnostic diagnostic;
+    EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+    fence.ReleaseOwner();
+    EXPECT_TRUE(entered);
+    EXPECT_FALSE(worker.WaitForCaptureReady());
+    EXPECT_TRUE(worker.HasFailed());
+    EXPECT_TRUE(Peer::TakeDiagnostic(worker, diagnostic));
+    EXPECT_EQ(Peer::DiagnosticReason::HandleCloseFailed, diagnostic.reason);
+    EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+}
+
+TEST(StackWalkGuardTest, UnconfirmedThreadOrRuntimeReleaseRetainsDiagnosticWithoutReporting)
+{
+    using Guard = ProfilerStackCapture::StackWalkGuard;
+    using Peer  = ProfilerStackCapture::StackWalkGuardTestPeer;
+    for (const bool runtimeFailure : {false, true})
+    {
+        SCOPED_TRACE(runtimeFailure);
+        CloseHandleTestApi api;
+        api.targetResumeResult = static_cast<DWORD>(-1);
+        Guard worker(&api, 1s, api.Operations());
+        ASSERT_TRUE(worker.WaitForInitialization());
+        ASSERT_TRUE(worker.BeginCohort());
+        if (runtimeFailure)
+            worker.StopAfterResumeFailure(E_ACCESSDENIED);
+        else
+        {
+            RequestGuard request(worker);
+            HANDLE       handle = nullptr;
+            ASSERT_TRUE(request);
+            ASSERT_EQ(S_OK, request.Open(1, handle));
+            const auto            operations = api.Operations();
+            ThreadSuspensionGuard target(handle, operations, request.SuspensionState());
+            ASSERT_TRUE(target);
+        }
+        worker.EndCohort();
+        worker.ReportPendingDiagnostic();
+        Peer::Diagnostic diagnostic;
+        EXPECT_FALSE(Peer::TakeDiagnostic(worker, diagnostic));
+        const auto retained = Peer::PendingDiagnostic(worker);
+        EXPECT_EQ(runtimeFailure ? Peer::DiagnosticReason::RuntimeResumeFailed
+                                 : Peer::DiagnosticReason::ThreadResumeFailed,
+                  retained.reason);
+        if (runtimeFailure)
+            EXPECT_EQ(E_ACCESSDENIED, retained.status);
+    }
 }
 
 TEST(StackWalkGuardTest, ShutdownRetainsContextCallAfterSamplerReturns)
