@@ -10,6 +10,7 @@
 #include <corprof.h>
 
 #include "stack_capture_types.h"
+#include "stack_walker.h"
 #include "profiler_api.h"
 #include "logger.h"
 
@@ -36,18 +37,27 @@ public:
     /// </summary>
     /// <param name="threads">Set of managed thread IDs to capture</param>
     /// <param name="clientData">Callback context passed to DoStackSnapshotUnseeded</param>
+    /// <param name="samplingType">Identifies which sampling stream to resume after a partial cohort</param>
     /// <returns>S_OK on success, error HRESULT otherwise</returns>
-    /// 
+    ///
     /// THREAD SAFETY CONTRACT:
     /// - Caller MUST NOT hold locks that sampled threads might acquire
     /// - Implementation handles ALL suspension/resume logic
     /// - Exception safety: MUST guarantee resume even on errors
-    virtual HRESULT CaptureStacks(const std::unordered_set<ThreadID>& threads, void* clientData) = 0;
+    virtual HRESULT CaptureStacks(
+        const std::unordered_set<ThreadID>& threads,
+        void*                              clientData,
+        continuous_profiler::SamplingType  samplingType = continuous_profiler::SamplingType::Continuous) = 0;
+
+    virtual bool WaitForCaptureReady() noexcept = 0;
 
     /// <summary>
     /// Reports whether the runtime-specific capture dependencies are ready for activation.
     /// </summary>
-    virtual bool IsReady() const noexcept { return true; }
+    virtual bool IsReady() const noexcept
+    {
+        return true;
+    }
 
     /// <summary>
     /// Requests terminal shutdown, stops runtime-specific capture admission, and releases capture waits.
@@ -56,9 +66,10 @@ public:
     virtual void RequestShutdown() noexcept = 0;
 
     /// <summary>
-    /// Waits for runtime-specific capture workers to finish after RequestShutdown.
+    /// Waits for workers that can still use CLR state after RequestShutdown.
+    /// Returns false if native thread handles must be retained past shutdown.
     /// </summary>
-    virtual void WaitForShutdown() noexcept = 0;
+    virtual bool WaitForShutdown() noexcept = 0;
 
     /// <summary>
     /// Resolve native symbol name (deferred to native walk phase).
@@ -67,7 +78,7 @@ public:
     {
         (void)instructionPointer;
         (void)outName;
-        return S_FALSE;  // Not available in seedless phase
+        return S_FALSE; // Not available in seedless phase
     }
 
     // Thread lifecycle notifications (for future NetFx canary coordination)
@@ -85,7 +96,7 @@ public:
 /// <param name="runtimeType">Runtime being profiled (.NET Core or .NET Framework)</param>
 /// <returns>Heap-allocated capturer (caller owns), or nullptr on error</returns>
 std::unique_ptr<IStackCapturer> CreateStackCapturer(ICorProfilerInfo2*               profilerInfo,
-    continuous_profiler::RuntimeType runtimeType);
+                                                    continuous_profiler::RuntimeType runtimeType);
 
 // Creates a capturer from runtime-specific dependencies.
 std::unique_ptr<IStackCapturer> CreateStackCapturer(std::unique_ptr<IProfilerApi>    profilerApi,

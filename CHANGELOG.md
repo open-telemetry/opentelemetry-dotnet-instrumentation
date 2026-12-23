@@ -22,6 +22,14 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+- Confirm thread suspension on a worker during Windows stack capture. Defer
+  handle cleanup to the worker when Pico package mode is enabled or a probe
+  still uses the handles. Detect Pico package mode once at capture initialization.
+  On Windows x64 with Pico package mode enabled, a CloseHandle probe timeout ends
+  the capture cohort and preserves completed stacks. Resume thread admission
+  across cohorts so bounded cleanup does not repeatedly omit later threads.
+  Report probe and cleanup failures after suspension scopes unwind and owned
+  releases are confirmed; retain late worker failures until a safe reporting point.
 - Preserve async target results, cleanup, and bubble-up exceptions when CallTarget
   continuation callbacks fail.
 

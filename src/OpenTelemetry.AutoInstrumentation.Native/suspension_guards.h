@@ -10,6 +10,7 @@
 
 #include <corhlpr.h>
 #include <corprof.h>
+#include "profiler_api.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -21,46 +22,70 @@ namespace ProfilerStackCapture
 
 class IRuntimeCapture;
 
-
-
-class RuntimeGuard
-{
-public:
-    explicit RuntimeGuard(IRuntimeCapture* runtime);
-    ~RuntimeGuard();
-
-    RuntimeGuard(const RuntimeGuard&)            = delete;
-    RuntimeGuard& operator=(const RuntimeGuard&) = delete;
-    RuntimeGuard(RuntimeGuard&&)                 = delete;
-    RuntimeGuard& operator=(RuntimeGuard&&)      = delete;
-
-    bool IsActive() const { return active_; }
-
-private:
-    IRuntimeCapture* runtime_;
-    bool active_ = false;
-};
-
 #if defined(_WIN32)
-class ThreadGuard
+class StackWalkGuard;
+
+// Owns the opened handles until the suspension guards have attempted release.
+// Declare before those guards so release precedes the worker handoff.
+class RequestGuard
 {
 public:
-    explicit ThreadGuard(DWORD osThreadId) : suspended_(osThreadId) {}
+    explicit RequestGuard(StackWalkGuard& worker,
+                          bool            includeCanary = false,
+                          CaptureDeadline deadline      = (CaptureDeadline::max)());
+    ~RequestGuard() noexcept;
+    RequestGuard(const RequestGuard&)            = delete;
+    RequestGuard& operator=(const RequestGuard&) = delete;
 
-    ThreadGuard(const ThreadGuard&)            = delete;
-    ThreadGuard& operator=(const ThreadGuard&) = delete;
-    ThreadGuard(ThreadGuard&&)                 = delete;
-    ThreadGuard& operator=(ThreadGuard&&)      = delete;
-
-    bool IsAcquired() const { return suspended_.IsSuspended(); }
-
-    // Delegates to ScopedThreadSuspend - safe only while guard is live
-    bool GetContext(CONTEXT& ctx) const noexcept { return suspended_.GetContext(ctx); }
+    explicit operator bool() const noexcept
+    {
+        return active_;
+    }
+    HRESULT                     Open(DWORD osThreadId, HANDLE& handle, bool canary = false);
+    const ThreadCaptureHandles& BorrowHandles() const noexcept
+    {
+        return handles_;
+    }
+    ThreadSuspensionState& SuspensionState() noexcept
+    {
+        return state_;
+    }
 
 private:
-    ScopedThreadSuspend suspended_;
+    StackWalkGuard&       worker_;
+    bool                  active_;
+    ThreadCaptureHandles  handles_;
+    ThreadSuspensionState state_;
 };
 #endif
+
+// Owns the runtime suspension for one capture batch. A finite budget starts
+// before SuspendRuntime (250 ms by default on the budgeted Windows paths).
+// If suspension consumes the allowance, skip capture and still resume once.
+// This is a best-effort admission limit, not a timeout on suspension or resume.
+class CohortGuard
+{
+public:
+    explicit CohortGuard(IRuntimeCapture& runtime);
+    ~CohortGuard() noexcept;
+
+    CohortGuard(const CohortGuard&)            = delete;
+    CohortGuard& operator=(const CohortGuard&) = delete;
+
+    bool IsActive() const
+    {
+        return active_;
+    }
+    CaptureDeadline Deadline() const noexcept
+    {
+        return deadline_;
+    }
+
+private:
+    IRuntimeCapture& runtime_;
+    CaptureDeadline  deadline_;
+    bool             active_;
+};
 
 } // namespace ProfilerStackCapture
 

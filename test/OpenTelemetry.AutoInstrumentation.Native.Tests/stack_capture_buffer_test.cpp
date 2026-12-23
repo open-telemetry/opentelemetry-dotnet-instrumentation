@@ -137,7 +137,10 @@ public:
     }
 
     void RequestShutdown() noexcept override {}
-    void WaitForShutdown() noexcept override {}
+    bool WaitForShutdown() noexcept override
+    {
+        return true;
+    }
 
     size_t                              framesPerThread = 1;
     size_t                              deliveredFrames = 0;

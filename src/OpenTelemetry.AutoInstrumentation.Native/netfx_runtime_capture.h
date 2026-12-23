@@ -7,12 +7,11 @@
 // Windows-only .NET Framework runtime capture.
 //
 // Suspension model is per-thread (Win32 SuspendThread), driven inside
-// CaptureStack via ThreadGuard.  SuspendRuntime/ResumeRuntime are no-ops
-// at the runtime level because NetFx has no profiler-driven global
-// suspension API.
+// CaptureStack via ThreadSuspensionGuard. NetFx does not suspend the runtime.
 //
 // Safety: per CaptureStack call we suspend both the target and a canary
-// thread, then drive probes through StackWalkGuard:
+// thread. The worker confirms both suspensions and on x64 probes CloseHandle
+// when Pico is loaded. StackWalkGuard then runs the frame-zero and canary probes:
 //
 //   x64 path:
 //     1. RTL frame-0 probe (RtlLookupFunctionEntry + GetFunctionFromIP +
@@ -45,6 +44,7 @@
 
 #include "runtime_capture.h"
 #include "stack_walk_guard.h"
+#include "thread_suspend.h"
 
 #if defined(_M_AMD64)
 #include "safe_native_walk_service.h"
@@ -65,8 +65,9 @@ struct CanarySnapshot
 
 struct NetFxCaptureOptions
 {
-    std::chrono::milliseconds probeTimeout    = std::chrono::milliseconds(250);
+    std::chrono::milliseconds probeTimeout     = std::chrono::milliseconds(250);
     const wchar_t*            canaryNamePrefix = L"OpenTelemetry Profiler Canary Thread";
+    ThreadOperations          threadOperations;
 
     bool IsCanaryThreadName(const std::wstring& threadName) const
     {
@@ -78,33 +79,38 @@ class NetFxRuntimeCapture final : public IRuntimeCapture
 {
 public:
     explicit NetFxRuntimeCapture(IProfilerApi* profilerApi, const NetFxCaptureOptions& options = {});
-    ~NetFxRuntimeCapture() = default;
+    ~NetFxRuntimeCapture() override;
 
     NetFxRuntimeCapture(const NetFxRuntimeCapture&)            = delete;
     NetFxRuntimeCapture& operator=(const NetFxRuntimeCapture&) = delete;
 
-    HRESULT SuspendRuntime() override
+    HRESULT         SuspendRuntime() override;
+    CaptureDeadline NewCohortDeadline() const noexcept override
     {
-        return S_OK;
+        return std::chrono::steady_clock::now() + options_.probeTimeout;
     }
-    void    ResumeRuntime() noexcept override {}
+    void ResumeRuntime() noexcept override;
 
     HRESULT CaptureStack(ThreadID managedThreadId, StackSnapshotCallbackContext* clientData) override;
     bool    IsReady() noexcept override;
+    bool    IsTerminallyFaulted() const noexcept override;
+    bool    CanStartCapture() const noexcept override;
+    bool    WaitForCaptureReady() noexcept override;
+    void    ReportPendingDiagnostic() noexcept override;
 
     void OnThreadDestroyed(ThreadID threadId) override;
     void OnThreadNameChanged(ThreadID threadId, ULONG cchName, WCHAR name[]) override;
     void OnThreadAssignedToOSThread(ThreadID managedThreadId, DWORD osThreadId) override;
     void RequestShutdown() noexcept override;
-    void WaitForShutdown() noexcept override;
+    bool WaitForShutdown() noexcept override;
 
 private:
     CanarySnapshot SnapshotCanary() const;
     void           ReelectCanaryLocked();
 
-    IProfilerApi*                          profilerApi_;
-    NetFxCaptureOptions                    options_;
-    std::unique_ptr<StackWalkGuard>        stackWalkGuard_;
+    IProfilerApi*                   profilerApi_;
+    NetFxCaptureOptions             options_;
+    std::unique_ptr<StackWalkGuard> stackWalkGuard_;
 #if defined(_M_AMD64)
     std::unique_ptr<SafeNativeWalkService> nativeWalk_;
 #endif

@@ -8,79 +8,50 @@
 namespace ProfilerStackCapture
 {
 
-ScopedThreadSuspend::ScopedThreadSuspend(DWORD nativeThreadId)
-    : threadHandle_(OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, nativeThreadId))
+ThreadSuspensionGuard::ThreadSuspensionGuard(HANDLE                  thread,
+                                             const ThreadOperations& operations,
+                                             ThreadSuspensionState&  state) noexcept
+    : thread_(thread), operations_(operations), state_(state)
 {
-    if (!IsValidThreadHandle(threadHandle_))
+    if (!IsValidThreadHandle(thread_))
     {
         return;
     }
 
-    suspended_ = SuspendThread(threadHandle_) != static_cast<DWORD>(-1);
-    if (!suspended_)
+    const DWORD waitResult = operations_.wait(thread_, 0);
+    if (waitResult == WAIT_OBJECT_0)
     {
-        CloseHandle(threadHandle_);
-        threadHandle_ = INVALID_HANDLE_VALUE;
+        status_ = S_FALSE;
+        return;
     }
-}
-
-ScopedThreadSuspend::~ScopedThreadSuspend()
-{
-    if (IsValidThreadHandle(threadHandle_))
+    if (waitResult != WAIT_TIMEOUT)
     {
-        if (suspended_)
-        {
-            ResumeThread(threadHandle_);
-        }
-
-        CloseHandle(threadHandle_);
-    }
-}
-
-ScopedThreadSuspend::ScopedThreadSuspend(ScopedThreadSuspend&& other) noexcept
-    : threadHandle_(other.threadHandle_), suspended_(other.suspended_)
-{
-    other.threadHandle_ = INVALID_HANDLE_VALUE;
-    other.suspended_    = false;
-}
-
-ScopedThreadSuspend& ScopedThreadSuspend::operator=(ScopedThreadSuspend&& other) noexcept
-{
-    if (this != &other)
-    {
-        if (IsValidThreadHandle(threadHandle_))
-        {
-            if (suspended_)
-            {
-                ResumeThread(threadHandle_);
-            }
-
-            CloseHandle(threadHandle_);
-        }
-
-        threadHandle_       = other.threadHandle_;
-        suspended_          = other.suspended_;
-        other.threadHandle_ = INVALID_HANDLE_VALUE;
-        other.suspended_    = false;
+        return;
     }
 
-    return *this;
-}
-
-bool ScopedThreadSuspend::IsSuspended() const noexcept
-{
-    return suspended_;
-}
-bool ScopedThreadSuspend::GetContext(CONTEXT& ctx) const noexcept
-{
-    if (!suspended_ || !IsValidThreadHandle(threadHandle_))
+    // The thread can still exit between the liveness check and SuspendThread.
+    if (operations_.suspend(thread_) == static_cast<DWORD>(-1))
     {
-        return false;
+        if (operations_.wait(thread_, 0) == WAIT_OBJECT_0)
+            status_ = S_FALSE;
+        return;
     }
-    ctx.ContextFlags = CONTEXT_FULL;
 
-    return GetThreadContext(threadHandle_, &ctx) != 0;
+    ownsSuspendIncrement_ = true;
+    status_               = S_OK;
 }
+
+ThreadSuspensionGuard::~ThreadSuspensionGuard() noexcept
+{
+    if (!ownsSuspendIncrement_)
+        return;
+
+    // A successful call decrements at most one count. Any remaining counts
+    // belong to other suspenders. A terminated thread needs no further release.
+    if (operations_.resume(thread_) == static_cast<DWORD>(-1) && operations_.wait(thread_, 0) != WAIT_OBJECT_0)
+        state_.resumeConfirmed = false;
+}
+
 } // namespace ProfilerStackCapture
 
 #endif // defined(_WIN32)
