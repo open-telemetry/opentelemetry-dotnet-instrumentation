@@ -18,6 +18,31 @@
 namespace ProfilerStackCapture
 {
 
+namespace
+{
+bool ShouldProbeCloseHandle(const ThreadOperations& operations) noexcept
+{
+    if (operations.getModuleHandle(WStr("picohelper.dll")) == nullptr)
+        return false;
+
+    // App Service establishes sandbox/package mode at process startup. Cache it
+    // before starting the worker; changes to deployment settings require restart.
+    // Match Pico's first-nonempty setting precedence, including legacy names.
+    for (const auto* name : {WStr("WEBSITE_USE_ZIP"), WStr("WEBSITE_RUN_FROM_ZIP"), WStr("WEBSITE_RUN_FROM_PACKAGE")})
+    {
+        WCHAR       value[2]{};
+        const DWORD length = operations.getEnvironmentVariable(name, value, 2);
+        if (length != 0)
+        {
+            // Values may be package URLs. Only an exact "0" disables the mode;
+            // a value larger than this buffer is necessarily nonzero.
+            return length != 1 || value[0] != '0';
+        }
+    }
+    return false;
+}
+} // namespace
+
 const char* StackWalkGuard::ProbeResultName(ProbeResult result) noexcept
 {
     switch (result)
@@ -84,7 +109,10 @@ StackWalkGuard::ProbeResult StackWalkGuard::TimeoutResultForStage(ProbeStage sta
 StackWalkGuard::StackWalkGuard(IProfilerApi*             profilerApi,
                                std::chrono::milliseconds probe_timeout,
                                ThreadOperations          threadOperations)
-    : api_(profilerApi), probe_timeout_(probe_timeout), threadOperations_(threadOperations)
+    : api_(profilerApi)
+    , probe_timeout_(probe_timeout)
+    , threadOperations_(threadOperations)
+    , closeHandleProbeEnabled_(ShouldProbeCloseHandle(threadOperations_))
 {
     // A native thread entry point must not allow a C++ exception to escape: std::thread
     // converts that into std::terminate. WorkerLoop owns that boundary and publishes
@@ -290,13 +318,9 @@ bool StackWalkGuard::PostCloseHandleProbe(CaptureDeadline deadline)
 
 bool StackWalkGuard::BeginCohort(bool closeBetweenRequests) noexcept
 {
-    // Module lookup can use the loader lock. Cohort admission precedes either
-    // CLR or Win32 thread suspension.
-    const bool                  picoLoaded = threadOperations_.getModuleHandle(WStr("picohelper.dll")) != nullptr;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!IsIdleLocked())
         return false;
-    picoLoaded_           = picoLoaded;
     closeBetweenRequests_ = closeBetweenRequests;
     cohortActive_         = true;
     return true;
@@ -367,7 +391,7 @@ void StackWalkGuard::EndRequest(ThreadCaptureHandles released) noexcept
         std::lock_guard<std::mutex> lock(mutex_);
         // A timed-out probe can still borrow the handles. A stopped worker
         // may also have in-flight work, so leave its handles for teardown.
-        deferClose = picoLoaded_ || state_ != State::Idle;
+        deferClose = closeHandleProbeEnabled_ || state_ != State::Idle;
         if (deferClose)
         {
             if (state_ == State::Scheduled || state_ == State::Running)
@@ -386,8 +410,8 @@ void StackWalkGuard::EndRequest(ThreadCaptureHandles released) noexcept
         return;
     }
 
-    // Both thread guards have already resumed their threads. Without Pico,
-    // completed requests can release handles before the next target.
+    // Both thread guards have already resumed their threads. When CloseHandle
+    // probing is disabled, completed requests can close before the next target.
     for (const auto handle : {released.canary, released.target})
     {
         if (handle == nullptr)

@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -449,7 +450,7 @@ public:
 
     ProfilerStackCapture::ThreadOperations Operations() const
     {
-        return {Open, LastError, Close, Suspend, Resume, GetContext, Wait, FindModule};
+        return {Open, LastError, Close, Suspend, Resume, GetContext, Wait, FindModule, ReadEnvironment};
     }
 
     std::vector<HandleEvent> Events()
@@ -581,6 +582,10 @@ public:
     DWORD                         targetSuspendPreviousCount = 0;
     DWORD                         canarySuspendPreviousCount = 0;
     bool                          picoLoaded                 = true;
+    size_t                        moduleLookups              = 0;
+    size_t                        environmentLookups         = 0;
+
+    std::unordered_map<std::wstring, std::wstring> environmentVariables{{WStr("WEBSITE_RUN_FROM_PACKAGE"), WStr("1")}};
 #if defined(_M_AMD64)
     HANDLE realCloseMutex = nullptr;
 #endif
@@ -588,10 +593,25 @@ public:
 private:
     static HMODULE WINAPI FindModule(LPCWSTR library)
     {
+        ++instance_->moduleLookups;
         const std::wstring_view name(library);
         if (name == WStr("picohelper.dll") && instance_->picoLoaded)
             return reinterpret_cast<HMODULE>(2);
         return nullptr;
+    }
+
+    static DWORD WINAPI ReadEnvironment(LPCWSTR name, LPWSTR buffer, DWORD size)
+    {
+        auto& api = *instance_;
+        ++api.environmentLookups;
+        const auto entry = api.environmentVariables.find(name);
+        if (entry == api.environmentVariables.end() || entry->second.empty())
+            return 0;
+        const auto& value = entry->second;
+        if (size <= value.size())
+            return static_cast<DWORD>(value.size() + 1);
+        std::copy_n(value.c_str(), value.size() + 1, buffer);
+        return static_cast<DWORD>(value.size());
     }
 
     void RecordEvent(HandleEvent event)
@@ -1038,39 +1058,89 @@ std::unique_ptr<IStackCapturer> MakeClrCapturer(std::unique_ptr<CloseHandleTestA
 } // namespace
 
 #if defined(_M_AMD64)
-TEST(StackCaptureHandleOrderTest, CloseHandleProbesFollowPicoPresenceAtCohortAdmission)
+TEST(StackWalkGuardTest, CloseHandleProbeStartupGateUsesPicoAndPackageSettings)
+{
+    const struct
+    {
+        bool         pico;
+        const WCHAR* useZip;
+        const WCHAR* runFromZip;
+        const WCHAR* runFromPackage;
+        bool         enabled;
+    } cases[] = {
+        {false, nullptr, nullptr, WStr("1"), false},
+        {true, nullptr, nullptr, nullptr, false},
+        {true, nullptr, nullptr, WStr(""), false},
+        {true, nullptr, nullptr, WStr("0"), false},
+        {true, nullptr, nullptr, WStr("1"), true},
+        {true, nullptr, nullptr, WStr("https://example.test/package.zip"), true},
+        {true, WStr("1"), nullptr, nullptr, true},
+        {true, nullptr, WStr("https://example.test/package.zip"), nullptr, true},
+        {true, WStr("0"), nullptr, WStr("1"), false},
+        {true, WStr("1"), nullptr, WStr("0"), true},
+        {true, nullptr, WStr("0"), WStr("1"), false},
+        {true, WStr(""), WStr(""), WStr("1"), true},
+    };
+    for (size_t index = 0; index < std::size(cases); ++index)
+    {
+        SCOPED_TRACE(index);
+        const auto&        scenario = cases[index];
+        CloseHandleTestApi api;
+        api.picoLoaded = scenario.pico;
+        api.environmentVariables.clear();
+        if (scenario.useZip != nullptr)
+            api.environmentVariables[WStr("WEBSITE_USE_ZIP")] = scenario.useZip;
+        if (scenario.runFromZip != nullptr)
+            api.environmentVariables[WStr("WEBSITE_RUN_FROM_ZIP")] = scenario.runFromZip;
+        if (scenario.runFromPackage != nullptr)
+            api.environmentVariables[WStr("WEBSITE_RUN_FROM_PACKAGE")] = scenario.runFromPackage;
+        StackWalkGuard worker(&api, 1s, api.Operations());
+        ASSERT_TRUE(worker.WaitForInitialization());
+        EXPECT_EQ(scenario.enabled, worker.IsCloseHandleProbeEnabled());
+        EXPECT_EQ(1, api.moduleLookups);
+        EXPECT_EQ(scenario.pico, api.environmentLookups != 0);
+    }
+}
+
+TEST(StackCaptureHandleOrderTest, CloseHandleProbeStartupGateIsCachedAcrossCohorts)
 {
     for (const bool clr : {false, true})
     {
-        SCOPED_TRACE(clr);
-        auto  api            = std::make_unique<CloseHandleTestApi>();
-        auto* observed       = api.get();
-        observed->picoLoaded = false;
-        auto capturer        = clr ? MakeClrCapturer(std::move(api)) : MakeNetFxCapturer(std::move(api));
-        ASSERT_TRUE(capturer->IsReady());
+        for (const int mode : {0, 1, 2})
+        {
+            SCOPED_TRACE(clr);
+            SCOPED_TRACE(mode);
+            auto  api            = std::make_unique<CloseHandleTestApi>();
+            auto* observed       = api.get();
+            observed->picoLoaded = mode != 0;
+            if (mode == 1)
+                observed->environmentVariables.clear();
+            auto capturer = clr ? MakeClrCapturer(std::move(api)) : MakeNetFxCapturer(std::move(api));
+            ASSERT_TRUE(capturer->IsReady());
+            const auto environmentLookups = observed->environmentLookups;
 
-        StackSnapshotCallbackContext context{};
-        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
-        ASSERT_TRUE(capturer->WaitForCaptureReady());
-        const auto before = observed->Events();
-        EXPECT_EQ(0, std::count(before.begin(), before.end(), Event::OpenProbe));
-        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::GetContextTarget));
-        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::Capture));
-        EXPECT_EQ(1, std::count(before.begin(), before.end(), Event::CloseTarget));
+            StackSnapshotCallbackContext context{};
+            ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+            ASSERT_TRUE(capturer->WaitForCaptureReady());
 
-        observed->picoLoaded = true;
-        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
-        ASSERT_TRUE(capturer->WaitForCaptureReady());
-        const auto after = observed->Events();
-        EXPECT_EQ(clr ? 2 : 1, std::count(after.begin(), after.end(), Event::OpenProbe));
-
-        observed->picoLoaded = false;
-        ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
-        ASSERT_TRUE(capturer->WaitForCaptureReady());
-        const auto unloaded = observed->Events();
-        EXPECT_EQ(clr ? 2 : 1, std::count(unloaded.begin(), unloaded.end(), Event::OpenProbe));
-        EXPECT_EQ(3, std::count(unloaded.begin(), unloaded.end(), Event::Capture));
-        EXPECT_EQ(clr ? 2 : 4, observed->closesOnCaller);
+            // Startup configuration is immutable for the capture service lifetime.
+            // Mutating the mock inputs must not cause another platform lookup.
+            observed->picoLoaded = mode == 0;
+            if (mode == 2)
+                observed->environmentVariables.clear();
+            else
+                observed->environmentVariables[WStr("WEBSITE_RUN_FROM_PACKAGE")] = WStr("1");
+            ASSERT_EQ(S_OK, capturer->CaptureStacks({1}, &context));
+            ASSERT_TRUE(capturer->WaitForCaptureReady());
+            const auto events = observed->Events();
+            EXPECT_EQ(mode == 2 ? (clr ? 4 : 2) : 0, std::count(events.begin(), events.end(), Event::OpenProbe));
+            EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::GetContextTarget));
+            EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::Capture));
+            EXPECT_EQ(2, std::count(events.begin(), events.end(), Event::CloseTarget));
+            EXPECT_EQ(mode == 2 ? 0 : (clr ? 2 : 4), observed->closesOnCaller);
+            EXPECT_EQ(1, observed->moduleLookups);
+            EXPECT_EQ(environmentLookups, observed->environmentLookups);
+        }
     }
 }
 

@@ -115,10 +115,10 @@ public:
     bool WaitForCaptureReady() noexcept;
 
 #if defined(_M_AMD64)
-    // Consulted by the sampler after BeginCohort, before the CLR-wide probe.
+    // Immutable startup decision, published before the worker starts.
     bool IsCloseHandleProbeEnabled() const noexcept
     {
-        return picoLoaded_;
+        return closeHandleProbeEnabled_;
     }
 
     // RtlFrame0 probe (x64 only).
@@ -257,6 +257,7 @@ private:
     IProfilerApi*             api_;
     std::chrono::milliseconds probe_timeout_;
     ThreadOperations          threadOperations_;
+    const bool                closeHandleProbeEnabled_;
 
     mutable std::mutex      mutex_;
     std::condition_variable cv_;
@@ -280,8 +281,6 @@ private:
 
     // Last worker stage used to classify probe timeouts.
     std::atomic<ProbeStage> active_stage_{ProbeStage::None};
-
-    bool picoLoaded_ = false;
 
     std::unique_ptr<std::thread> worker_;
     HMODULE                      moduleReference_ = nullptr;

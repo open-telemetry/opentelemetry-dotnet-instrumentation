@@ -28,14 +28,15 @@ inline bool IsValidThreadHandle(HANDLE h) noexcept
 
 struct ThreadOperations
 {
-    decltype(&::OpenThread)          open            = ::OpenThread;
-    decltype(&::GetLastError)        getLastError    = ::GetLastError;
-    decltype(&::CloseHandle)         close           = ::CloseHandle;
-    decltype(&::SuspendThread)       suspend         = ::SuspendThread;
-    decltype(&::ResumeThread)        resume          = ::ResumeThread;
-    decltype(&::GetThreadContext)    getContext      = ::GetThreadContext;
-    decltype(&::WaitForSingleObject) wait            = ::WaitForSingleObject;
-    decltype(&::GetModuleHandleW)    getModuleHandle = ::GetModuleHandleW;
+    decltype(&::OpenThread)              open                   = ::OpenThread;
+    decltype(&::GetLastError)            getLastError           = ::GetLastError;
+    decltype(&::CloseHandle)             close                  = ::CloseHandle;
+    decltype(&::SuspendThread)           suspend                = ::SuspendThread;
+    decltype(&::ResumeThread)            resume                 = ::ResumeThread;
+    decltype(&::GetThreadContext)        getContext             = ::GetThreadContext;
+    decltype(&::WaitForSingleObject)     wait                   = ::WaitForSingleObject;
+    decltype(&::GetModuleHandleW)        getModuleHandle        = ::GetModuleHandleW;
+    decltype(&::GetEnvironmentVariableW) getEnvironmentVariable = ::GetEnvironmentVariableW;
 };
 
 struct ThreadCaptureHandles
