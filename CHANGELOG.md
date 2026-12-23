@@ -9,6 +9,12 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Added
 
+- Added the `OTEL_SEMCONV_STABILITY_OPT_IN` environment variable, which selects
+  which semantic conventions an instrumentation emits. `messaging` emits the
+  stable messaging conventions, `messaging/dup` emits both the old and the
+  stable ones, and `messaging/dup` takes precedence when both are listed. No
+  instrumentation consumes it yet, so behavior is unchanged.
+
 ### Changed
 
 #### Dependency updates

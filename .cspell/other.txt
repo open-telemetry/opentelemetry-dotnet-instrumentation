@@ -63,6 +63,7 @@ proto
 protobuf
 protos
 RABBITMQ
+SEMCONV
 Serilog
 Sonoma
 specstrings

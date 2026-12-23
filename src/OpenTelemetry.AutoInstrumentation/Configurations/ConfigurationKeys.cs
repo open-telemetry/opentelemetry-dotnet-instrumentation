@@ -35,6 +35,14 @@ internal partial class ConfigurationKeys
     public const string ProviderPlugins = "OTEL_DOTNET_AUTO_PLUGINS";
 
     /// <summary>
+    /// Configuration key for the comma-separated list of semantic convention
+    /// categories to opt in to, for example <c>messaging</c> or
+    /// <c>messaging/dup</c>. Not prefixed with <c>OTEL_DOTNET_AUTO_</c>: the
+    /// name is defined by the specification and shared across languages.
+    /// </summary>
+    public const string SemanticConventionStabilityOptIn = "OTEL_SEMCONV_STABILITY_OPT_IN";
+
+    /// <summary>
     /// Configuration key for controlling whether automatic instrumentation should set up OpenTelemetry .NET SDK at startup.
     /// </summary>
     public const string SetupSdk = "OTEL_DOTNET_AUTO_SETUP_SDK";
