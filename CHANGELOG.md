@@ -9,7 +9,30 @@ This component adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Added
 
+- Add `messaging.kafka.cluster.id` span attribute to Confluent.Kafka producer
+  and consumer spans (Confluent.Kafka ≥2.0.0). The cluster UUID is fetched
+  once per unique bootstrap-servers string via a background
+  `AdminClient.DescribeClusterAsync()` call and cached; no overhead on the
+  produce/consume hot path. SASL and SSL client configuration is forwarded to
+  the `AdminClient` so authenticated clusters are supported. If the cluster ID
+  is not yet resolved, the attribute is omitted for that span.
+
 ### Changed
+
+- Kafka instrumentation is updated to comply with v1.44.0 Semantic Convention
+  - Renamed the `messaging.operation` attribute to `messaging.operation.name`,
+  - Renamed the `messaging.client_id` attribute to `messaging.client.id`,
+  - Renamed the `messaging.kafka.consumer.group` attribute to
+    `messaging.consumer.group.name`,
+  - Renamed the `messaging.kafka.destination.partition` attribute to
+    `messaging.destination.partition.id`, whose type is `string`,
+  - Renamed the `messaging.kafka.message.offset` attribute to
+    `messaging.kafka.offset`,
+  - Added the `messaging.operation.type` attribute,
+  - Added the `error.type` attribute to failed produce and consume spans,
+  - Changed the producer operation name from `publish` to `send`,
+  - Changed the span name format from `{destination} {operation}` to
+    `{operation} {destination}`.
 
 #### Dependency updates
 
