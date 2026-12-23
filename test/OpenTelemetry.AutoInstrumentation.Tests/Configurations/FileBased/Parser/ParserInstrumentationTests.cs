@@ -55,11 +55,12 @@ public class ParserInstrumentationTests
             "stackexchangeredis",
             "wcfclient",
 #if NET
-            "wcfcore"
+            "wcfcore",
 #endif
 #if NETFRAMEWORK
             "wcfservice",
 #endif
+            "xms",
         ];
 
         var traces = config.InstrumentationDevelopment.DotNet.Traces;
@@ -143,6 +144,7 @@ public class ParserInstrumentationTests
             "npgsql",
             "oraclemda",
             "sqlclient",
+            "xms",
         ];
 
         var traces = config.InstrumentationDevelopment.DotNet.Traces;
@@ -159,6 +161,7 @@ public class ParserInstrumentationTests
 
         Assert.True(traces.Npgsql!.ContextPropagation);
         Assert.True(traces.OracleMda!.SetDbStatementForText);
+        Assert.True(traces.Xms!.ExperimentalSpanAttributes);
         Assert.Equal("X-Key,X-Custom-Header,X-Header-Example", traces.HttpClient!.CaptureRequestHeaders);
         Assert.Equal("X-Key,X-Custom-Header,X-Header-Example", traces.HttpClient!.CaptureResponseHeaders);
 

@@ -590,6 +590,10 @@ instrumentation/development:
       wcfclient:           # WCF Client
       wcfcore:             # CoreWCF.Primitives
       wcfservice:          # WCF Service
+      xms:                 # IBMXMSDotnetClient
+        # Whether the IBM MQ (XMS.NET) instrumentation sets experimental span attributes, currently ibm.mq.queue_manager.id.
+        # If omitted false is used.
+        experimental_span_attributes: false
     metrics:
       # List of additional System.Diagnostics.Metrics.Meter names to be added to the meter at the startup. 
       additional_sources:
