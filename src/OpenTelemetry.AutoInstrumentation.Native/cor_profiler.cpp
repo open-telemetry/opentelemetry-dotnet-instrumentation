@@ -687,6 +687,14 @@ HRESULT CorProfiler::TryRejitModule(ModuleID module_id, std::vector<ModuleID>& m
         return S_OK;
     }
 
+    // ModuleLoadFinished reaches here only after successful Initialize. Patch every ALC copy,
+    // independently of optional rules and assembly redirection, before managed code executes.
+    if (module_info.assembly.name == startup_hook_assembly_name)
+    {
+        StubGenerator stub_generator(this, this->info_, corAssemblyProperty);
+        stub_generator.PatchProfilerInitializationMarker(module_id);
+    }
+
     // It is not safe to skip assemblies if applying redirection
     if (!assembly_redirection_enabled_)
     {
@@ -776,6 +784,11 @@ HRESULT CorProfiler::TryRejitModule(ModuleID module_id, std::vector<ModuleID>& m
 #else
             RewritingPInvokeMaps(module_metadata, nonwindows_nativemethods_type);
 #endif // _WIN32
+
+            // Record initialization alongside import-map rewriting on both .NET and .NET Framework.
+            // Keep native calls bound to this profiler instead of probing another native module.
+            StubGenerator stub_generator(this, this->info_, corAssemblyProperty);
+            stub_generator.PatchProfilerInitializationMarker(module_id);
 
             mdTypeDef bubbleUpTypeDef;
             call_target_bubble_up_exception_available =

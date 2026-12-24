@@ -33,6 +33,23 @@ public class PluginsTests : TestHelper
 #endif
     }
 
+#if NETFRAMEWORK
+    [Fact]
+    [Trait("Category", "EndToEnd")]
+    public void RegistersBytecodeInstrumentationsAfterProfilerEnvironmentIsCleared()
+    {
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_PLUGINS", "TestApplication.Plugins.ProfilerEnvironmentPlugin, TestApplication.Plugins");
+        SetEnvironmentVariable("OTEL_DOTNET_AUTO_LOGGER", "console");
+        SetEnvironmentVariable("OTEL_LOG_LEVEL", "info");
+
+        var (standardOutput, _, _) = RunTestApplication();
+
+        Assert.Contains("COR_ENABLE_PROFILING cleared after native bootstrap.", standardOutput, StringComparison.Ordinal);
+        Assert.Matches(@"The profiler has been initialized with [1-9]\d* shared definitions", standardOutput);
+        Assert.DoesNotContain("Failed to shut down the native continuous profiler at process exit.", standardOutput, StringComparison.Ordinal);
+    }
+#endif
+
     [Fact]
     [Trait("Category", "EndToEnd")]
     public void InvalidPluginDoesNotCrashApplicationWhenFailFastDisabled()

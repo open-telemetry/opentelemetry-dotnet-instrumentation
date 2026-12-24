@@ -95,6 +95,7 @@ internal static class Instrumentation
         }
 #endif
 
+        var profilerInitialized = NativeProfilerHelper.IsProfilerInitialized();
         try
         {
             // Initialize SdkSelfDiagnosticsEventListener to create an EventListener for the OpenTelemetry SDK
@@ -111,15 +112,13 @@ internal static class Instrumentation
 #endif
             AppDomain.CurrentDomain.DomainUnload += OnExit;
 
-            var profilerEnabled = GeneralSettings.Value.ProfilerEnabled;
-
-            if (profilerEnabled)
+            if (profilerInitialized)
             {
                 ContinuousProfiler.Initialize(_pluginManager!);
             }
             else
             {
-                Logger.Information("CLR Profiler is not enabled. Continuous Profiler will be not started even if configured correctly.");
+                Logger.Information("OpenTelemetry native profiler is unavailable. Continuous Profiler will not be started even if configured correctly.");
             }
 
             if (TracerSettings.Value.TracesEnabled || MetricSettings.Value.MetricsEnabled)
@@ -189,7 +188,7 @@ internal static class Instrumentation
             throw;
         }
 
-        if (GeneralSettings.Value.ProfilerEnabled)
+        if (profilerInitialized)
         {
             RegisterSharedBytecodeInstrumentations(InstrumentationDefinitions.GetSharedDefinitions());
 
@@ -213,7 +212,7 @@ internal static class Instrumentation
         }
         else
         {
-            Logger.Debug("Skipping CLR Profiler initialization. {0} environment variable was not set to '1'.", ConfigurationKeys.ProfilingEnabled);
+            Logger.Debug("Skipping bytecode instrumentation registration because the OpenTelemetry native profiler is unavailable.");
         }
 
         if (TracerSettings.Value.OpenTracingEnabled)
@@ -454,8 +453,9 @@ internal static class Instrumentation
     {
         try
         {
-            if (GeneralSettings.IsValueCreated && GeneralSettings.Value.ProfilerEnabled)
+            if (GeneralSettings.IsValueCreated && NativeProfilerHelper.IsProfilerInitialized())
             {
+                // The marker is rewritten alongside native import mappings on .NET Framework too.
                 // Join the native sampler while it can still make CLR calls. By the time the CLR invokes
                 // the native Shutdown callback, it can park the sampler inside EnumThreads until exit.
                 NativeMethods.ShutdownContinuousProfiler();

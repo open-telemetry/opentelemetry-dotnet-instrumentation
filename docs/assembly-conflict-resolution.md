@@ -258,6 +258,18 @@ binding redirects prevent redirection to the versions listed in
 When the native profiler is not attached, the instrumentation relies
 solely on the .NET
 [startup hook](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-startup-hook.md).
+The startup hook and main managed instrumentation share a managed initialization
+marker implementation that defaults to `false` in each assembly. After successful
+initialization, the OpenTelemetry native profiler rewrites the marker to return
+`true` as each module loads, including copies in additional AssemblyLoadContexts
+and .NET Framework AppDomains. This also works when the CLR-visible profiler
+CLSID identifies a proxy that loads OpenTelemetry. The check never loads or
+resolves a native library. Older native profilers that do not rewrite the marker
+leave it `false`.
+The marker records initialization and module processing; it does not track later
+profiler detach. In the main managed assembly, the marker is rewritten alongside
+the existing native import mappings on both .NET and .NET Framework. All native
+calls continue to use the same active profiler module through those mappings.
 Without the native profiler there is no IL rewriting, and without a
 NuGet package there is no build-time version resolution.
 
