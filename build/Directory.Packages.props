@@ -2,7 +2,7 @@
   <Import Project="..\Directory.Packages.props" />
 
   <ItemGroup>
-    <PackageVersion Include="Fallout.Common" Version="10.5.1" />
+    <PackageVersion Include="Fallout.Common" Version="10.5.2" />
     <PackageVersion Include="Nuget.CommandLine" Version="8.0.1" />
   </ItemGroup>
 
