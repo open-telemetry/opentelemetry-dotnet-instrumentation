@@ -1,1 +1,1 @@
-FROM confluentinc/cp-kafka:8.4.1@sha256:aacc720b6b59b90ca1e27676dc4524e45e1cf60ae23fe6a149c7958eac2af3f5
+FROM confluentinc/cp-kafka:8.4.2@sha256:e24f0216bcc7830df124612d340d19248d0f5c3828689675c5edc393ebccf27a
